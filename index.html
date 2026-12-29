@@ -1,6 +1,5 @@
-
 <!doctype html>
-<html lang="es">
+<html lang="es" dir="ltr">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -132,6 +131,13 @@
       white-space: nowrap;
     }
     .muted { color: var(--muted); font-size: 0.76rem; }
+    #provider-select option:disabled,
+    #provider-select optgroup:disabled,
+    #quick-model-select option:disabled,
+    #quick-model-select optgroup:disabled {
+      color: #8b949e;
+      background-color: #1f242c;
+    }
 
     details.settings {
       background: rgba(9, 12, 20, 0.94);
@@ -268,7 +274,7 @@
       font-size: 0.8rem;
       color: #e2e8f0;
     }
-    .bubble img {
+    .bubble img, .bubble video {
       margin-top: 8px;
       max-width: 100%;
       max-height: 360px;
@@ -368,12 +374,21 @@
         <div class="brand">
           <h1>tokengate</h1>
           <span class="badge">BYOK</span>
+          <select id="quick-model-select" aria-label="Selector rápido de modelo">
+            <option value="gemini::gemini-3.5-flash-lite" selected>Gemini</option>
+            <optgroup label="Próximamente" disabled>
+              <option value="venice::venice-uncensored-1-2" disabled>Sin restricción</option>
+              <option value="image::gpt-image-1" disabled>Crear imágenes</option>
+              <option value="video::video-job" disabled>Crear videos</option>
+            </optgroup>
+          </select>
           <span class="muted"><span class="dot"></span><span id="model-mini">gemini-3.5-flash-lite</span></span>
         </div>
 
         <div class="key-bar">
-          <input id="api-key-input" type="password" autocomplete="off" placeholder="API key (solo RAM si no marcas recordar)..." size="24" />
+          <input id="api-key-input" type="password" autocomplete="off" placeholder="API key del proveedor activo..." size="24" />
           <button id="forget-key-btn" type="button">Olvidar</button>
+          <button type="button" data-tg-open="key" aria-haspopup="dialog">¿API key?</button>
           <span id="status-text" class="muted">Sin clave</span>
         </div>
       </header>
@@ -384,13 +399,17 @@
           <label>Proveedor
             <select id="provider-select">
               <option value="gemini" selected>Gemini</option>
-              <option value="openai">OpenAI / Compatible</option>
+              <optgroup label="Próximamente" disabled>
+                <option value="venice" disabled>Sin restricción</option>
+                <option value="image" disabled>Crear imágenes</option>
+                <option value="video" disabled>Crear videos</option>
+              </optgroup>
             </select>
           </label>
           <label>Base URL
             <input id="base-url-input" type="text" value="https://generativelanguage.googleapis.com/v1beta" />
           </label>
-          <label>Modelo único
+          <label>Modelo del proveedor
             <input id="model-input" type="text" value="gemini-3.5-flash-lite" />
           </label>
           <label>Temperature
@@ -441,6 +460,47 @@
       </details>
 
       <main id="chat-stream" class="chat-stream" aria-live="polite"></main>
+      <details class="settings" id="tb-panel">
+        <summary>Notas, compresor y pruebas</summary>
+        <div class="checks"><button type="button" data-tg-open="panel" aria-haspopup="dialog">Guía del panel</button></div>
+        <div class="grid">
+          <label>Problema
+            <input id="tb-problema" type="text" maxlength="600" placeholder="Que pasaba" />
+          </label>
+          <label>Cambio
+            <input id="tb-cambio" type="text" maxlength="600" placeholder="Que se hizo" />
+          </label>
+          <label>Como probarlo
+            <input id="tb-prueba" type="text" maxlength="600" placeholder="Como comprobarlo" />
+          </label>
+        </div>
+        <div class="checks">
+          <button id="tb-diario-btn" type="button" class="primary">Guardar decision (3 lineas)</button>
+          <button id="tb-export-md-btn" type="button">Exportar diario MD</button>
+        </div>
+        <pre id="tb-diario-out" class="box">Sin entradas todavia.</pre>
+        <div class="checks">
+          <label><input id="tb-inyectar-check" type="checkbox" /> Inyectar notas relevantes del diario al systemPrompt</label>
+          <span id="tb-inyectar-info" class="muted"></span>
+        </div>
+        <div id="tb-diario-pins" class="checks"></div>
+
+        <div class="prompt-row">
+          <label>Error o log a traducir
+            <textarea id="tb-error-input" style="min-height:96px;" placeholder="Pega aqui el error o el log (20+ lineas se comprimen)..."></textarea>
+          </label>
+        </div>
+        <div class="checks">
+          <button id="tb-traductor-btn" type="button">Traducir y comprimir</button>
+        </div>
+        <pre id="tb-diff" class="box" style="display:none;"></pre>
+        <pre id="tb-traductor-out" class="box">Pega un error y pulsa Traducir.</pre>
+
+        <div class="checks">
+          <button id="tb-qa-btn" type="button">Ejecutar QA del Studio (verde/rojo)</button>
+        </div>
+        <pre id="tb-qa-out" class="box">Sin comprobaciones todavia.</pre>
+      </details>
 
       <footer id="composer-wrap" class="composer-wrap">
         <div class="composer-inner">
@@ -487,6 +547,14 @@
     const TEXT_EXT_RE = /\.(txt|md|log|json|csv|xml|ya?ml|py|js|ts|rs|html|css|sh|toml|ini|sql)$/i;
     const SAFE_IMAGE_DATA_RE = /^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+$/;
 
+    const PROVIDER_DEFAULTS = {
+      gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: DEFAULT_GEMINI_MODEL },
+      venice: { baseUrl: "https://api.venice.ai/api/v1", model: "venice-uncensored-1-2" },
+      openai: { baseUrl: "http://localhost:11434/v1", model: "qwen2.5-coder:7b" },
+      image:  { baseUrl: "https://api.openai.com/v1/images/generations", model: "gpt-image-1" },
+      video:  { baseUrl: "", model: "video-job" }
+    };
+
     const PRESETS = {
       general: "Eres un asistente útil, natural y directo. Responde con claridad y sin rodeos.",
       coding: "Eres un ingeniero de software senior. Da soluciones limpias, explica trade-offs breves y usa bloques de código con lenguaje.",
@@ -495,6 +563,7 @@
     };
 
     const el = (id) => document.getElementById(id);
+    const quickModelSelect = el("quick-model-select");
     const providerSelect = el("provider-select");
     const baseUrlInput = el("base-url-input");
     const modelInput = el("model-input");
@@ -512,7 +581,14 @@
     const fileInput = el("file-input");
     const docInput = el("doc-input");
 
-    let sessionApiKey = "";
+    let providerProfiles = {
+      gemini: { ...PROVIDER_DEFAULTS.gemini, apiKey: "" },
+      venice: { ...PROVIDER_DEFAULTS.venice, apiKey: "" },
+      openai: { ...PROVIDER_DEFAULTS.openai, apiKey: "" },
+      image:  { ...PROVIDER_DEFAULTS.image, apiKey: "" },
+      video:  { ...PROVIDER_DEFAULTS.video, apiKey: "" }
+    };
+
     let pendingImages = [];
     let pendingFiles = [];
     let isBusy = false;
@@ -531,7 +607,7 @@
     }
 
     function isSafeImageSrc(src) {
-      return typeof src === "string" && SAFE_IMAGE_DATA_RE.test(src.trim());
+      return typeof src === "string" && (SAFE_IMAGE_DATA_RE.test(src.trim()) || /^https:\/\//i.test(src.trim()));
     }
 
     function escapeHtml(str) {
@@ -583,6 +659,39 @@
       const clean = (name || "").trim();
       if (!clean || /^gemini-2\.5-/i.test(clean)) return DEFAULT_GEMINI_MODEL;
       return clean;
+    }
+
+    function syncQuickSelect(provider, model) {
+      const target = `${provider}::${model}`;
+      const match = Array.from(quickModelSelect.options).find((o) => o.value === target || o.value.startsWith(`${provider}::`));
+      if (match) quickModelSelect.value = match.value;
+    }
+
+    function loadProviderIntoInputs(provider) {
+      const prof = providerProfiles[provider] || PROVIDER_DEFAULTS.gemini;
+      providerSelect.value = provider;
+      baseUrlInput.value = prof.baseUrl || "";
+      modelInput.value = prof.model || "";
+      apiKeyInput.value = prof.apiKey || "";
+      el("status-text").textContent = prof.apiKey
+        ? (rememberKeyToggle.checked ? "Clave recordada" : "Clave en RAM")
+        : "Sin clave";
+      syncQuickSelect(provider, prof.model || "");
+      syncModelBadge();
+    }
+
+    function syncInputsToProvider() {
+      const p = providerSelect.value;
+      providerProfiles[p] = {
+        baseUrl: baseUrlInput.value.trim().replace(/\/+$/, ""),
+        model: modelInput.value.trim(),
+        apiKey: apiKeyInput.value
+      };
+      el("status-text").textContent = apiKeyInput.value
+        ? (rememberKeyToggle.checked ? "Clave recordada" : "Clave en RAM")
+        : "Sin clave";
+      syncQuickSelect(p, providerProfiles[p].model);
+      syncModelBadge();
     }
 
     function updateCounter() {
@@ -786,6 +895,12 @@
             div.appendChild(img);
           }
         }
+        if (m.videoUrl && /^https:\/\//i.test(m.videoUrl)) {
+          const vid = document.createElement("video");
+          vid.src = m.videoUrl;
+          vid.controls = true;
+          div.appendChild(vid);
+        }
         if (Array.isArray(m.files) && m.files.length) {
           const tags = document.createElement("div");
           tags.className = "file-badges";
@@ -803,11 +918,15 @@
     }
 
     function saveLocal() {
+      syncInputsToProvider();
       if (saveChatsToggle.checked) {
+        const safeProfiles = {};
+        for (const [k, v] of Object.entries(providerProfiles)) {
+          safeProfiles[k] = { baseUrl: v.baseUrl, model: v.model };
+        }
         localStorage.setItem(STORE_DATA, JSON.stringify({
           provider: providerSelect.value,
-          baseUrl: baseUrlInput.value,
-          model: modelInput.value,
+          profiles: safeProfiles,
           temperature: tempInput.value,
           maxTokens: maxTokensInput.value,
           preset: presetSelect.value,
@@ -820,8 +939,12 @@
       } else {
         localStorage.removeItem(STORE_DATA);
       }
-      if (rememberKeyToggle.checked && sessionApiKey) {
-        localStorage.setItem(STORE_KEY, sessionApiKey);
+      if (rememberKeyToggle.checked) {
+        const keysOnly = {};
+        for (const [k, v] of Object.entries(providerProfiles)) {
+          if (v.apiKey) keysOnly[k] = v.apiKey;
+        }
+        localStorage.setItem(STORE_KEY, JSON.stringify(keysOnly));
       } else {
         localStorage.removeItem(STORE_KEY);
       }
@@ -830,26 +953,34 @@
     function loadLocal() {
       try {
         const raw = localStorage.getItem(STORE_DATA);
-        if (raw) {
-          const d = JSON.parse(raw);
+        const parsedData = raw ? JSON.parse(raw) : null;
+        if (parsedData) {
           saveChatsToggle.checked = true;
-          if (d.provider) providerSelect.value = d.provider;
-          if (d.baseUrl) baseUrlInput.value = d.baseUrl;
-          const loaded = d.model || DEFAULT_GEMINI_MODEL;
-          modelInput.value = providerSelect.value === "gemini" ? normalizeGeminiModel(loaded) : loaded;
-          if (d.temperature !== undefined) tempInput.value = d.temperature;
-          if (d.maxTokens !== undefined) maxTokensInput.value = d.maxTokens;
-          if (d.preset) presetSelect.value = d.preset;
-          if (d.systemPrompt && !/pasarela|integración|tokengate/i.test(d.systemPrompt)) {
-            systemPromptInput.value = d.systemPrompt;
+          if (parsedData.profiles && typeof parsedData.profiles === "object") {
+            const migratedProfiles = { ...parsedData.profiles };
+            if (migratedProfiles.qwen && !migratedProfiles.venice) {
+              migratedProfiles.venice = { ...PROVIDER_DEFAULTS.venice, ...migratedProfiles.qwen };
+            }
+            for (const [k, v] of Object.entries(migratedProfiles)) {
+              if (providerProfiles[k]) {
+                providerProfiles[k].baseUrl = v.baseUrl || providerProfiles[k].baseUrl;
+                providerProfiles[k].model = v.model || providerProfiles[k].model;
+              }
+            }
           }
-          if (typeof d.stream === "boolean") streamToggle.checked = d.stream;
-          if (typeof d.compress === "boolean") compressToggle.checked = d.compress;
-          if (typeof d.autoSummary === "boolean") autoSummaryToggle.checked = d.autoSummary;
-          if (d.state?.threads?.length) {
+          if (parsedData.temperature !== undefined) tempInput.value = parsedData.temperature;
+          if (parsedData.maxTokens !== undefined) maxTokensInput.value = parsedData.maxTokens;
+          if (parsedData.preset) presetSelect.value = parsedData.preset;
+          if (parsedData.systemPrompt && !/pasarela|integración|tokengate/i.test(parsedData.systemPrompt)) {
+            systemPromptInput.value = parsedData.systemPrompt;
+          }
+          if (typeof parsedData.stream === "boolean") streamToggle.checked = parsedData.stream;
+          if (typeof parsedData.compress === "boolean") compressToggle.checked = parsedData.compress;
+          if (typeof parsedData.autoSummary === "boolean") autoSummaryToggle.checked = parsedData.autoSummary;
+          if (parsedData.state?.threads?.length) {
             state = {
-              activeId: d.state.activeId || d.state.threads[0].id,
-              threads: d.state.threads.map((t) => ({
+              activeId: parsedData.state.activeId || parsedData.state.threads[0].id,
+              threads: parsedData.state.threads.map((t) => ({
                 summary: "",
                 ...t,
                 messages: Array.isArray(t.messages)
@@ -863,417 +994,306 @@
             };
           }
         }
-        const savedKey = localStorage.getItem(STORE_KEY);
-        if (savedKey) {
+        const savedKeys = localStorage.getItem(STORE_KEY);
+        if (savedKeys) {
           rememberKeyToggle.checked = true;
-          sessionApiKey = savedKey;
-          apiKeyInput.value = savedKey;
-          el("status-text").textContent = "Clave recordada en este PC";
-        }
-      } catch (_) {}
-      syncModelBadge();
-      updateSessionUsageBox();
-    }
-
-    function buildPromptWithFiles(text, files) {
-      const textFiles = (files || []).filter((f) => f.kind === "text" && f.textContent);
-      if (!textFiles.length) return text;
-      const blocks = textFiles.map((f) => `[Archivo: ${f.name}]\n${f.textContent}`).join("\n\n");
-      return text ? `${text}\n\n${blocks}` : blocks;
-    }
-
-    function buildEffectiveSystemPrompt(thread) {
-      const base = systemPromptInput.value.trim() || PRESETS.general;
-      if (!thread.summary) return base;
-      return `${base}\n\nContexto resumido de turnos anteriores:\n${thread.summary}`;
-    }
-
-    async function askChatBYOK(thread, onDelta) {
-      if (!sessionApiKey) throw new Error("Pega tu API key arriba.");
-      const model = providerSelect.value === "gemini"
-        ? normalizeGeminiModel(modelInput.value)
-        : (modelInput.value || "").trim();
-      modelInput.value = model;
-      syncModelBadge();
-      const root = baseUrlInput.value.trim().replace(/\/+$/, "");
-      const sys = buildEffectiveSystemPrompt(thread);
-      const temperature = Number(tempInput.value) || 0.7;
-      const maxOutputTokens = Number(maxTokensInput.value) || 2048;
-
-      if (providerSelect.value === "gemini") {
-        const contents = thread.messages.map((m) => {
-          const parts = [];
-          const combinedText = buildPromptWithFiles(m.content || "", m.files);
-          if (combinedText) parts.push({ text: combinedText });
-          if (Array.isArray(m.images)) {
-            for (const dataUrl of m.images) {
-              if (!isSafeImageSrc(dataUrl)) continue;
-              const match = /^data:(.+?);base64,(.+)$/.exec(dataUrl);
-              if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+          try {
+            const parsed = JSON.parse(savedKeys);
+            if (parsed.qwen && !parsed.venice) parsed.venice = parsed.qwen;
+            for (const [k, key] of Object.entries(parsed)) {
+              if (providerProfiles[k] && typeof key === "string") providerProfiles[k].apiKey = key;
             }
-          }
-          if (Array.isArray(m.files)) {
-            for (const f of m.files) {
-              if (f.kind === "pdf" && f.dataUrl) {
-                const match = /^data:(.+?);base64,(.+)$/.exec(f.dataUrl);
-                if (match) parts.push({ inlineData: { mimeType: match[1] || "application/pdf", data: match[2] } });
-              }
-            }
-          }
-          return { role: normalizeRole(m.role) === "assistant" ? "model" : "user", parts };
-        });
-
-        const body = {
-          systemInstruction: { parts: [{ text: sys }] },
-          generationConfig: { temperature, maxOutputTokens },
-          contents
-        };
-
-        if (streamToggle.checked && onDelta) {
-          const res = await fetch(`${root}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": sessionApiKey },
-            body: JSON.stringify(body)
-          });
-          if (res.ok && res.body) {
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder();
-            let buf = "";
-            let full = "";
-            let usage = null;
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buf += decoder.decode(value, { stream: true });
-              const lines = buf.split(/\r?\n/);
-              buf = lines.pop() || "";
-              for (const line of lines) {
-                if (!line.startsWith("data:")) continue;
-                const jsonStr = line.slice(5).trim();
-                if (!jsonStr || jsonStr === "[DONE]") continue;
-                try {
-                  const chunk = JSON.parse(jsonStr);
-                  const parts = chunk?.candidates?.[0]?.content?.parts || [];
-                  const delta = parts.map((p) => p.text || "").join("");
-                  if (delta) { full += delta; onDelta(full); }
-                  if (chunk?.usageMetadata) usage = chunk.usageMetadata;
-                } catch (_) {}
-              }
-            }
-            return { reply: full || "(Sin texto)", usage, model };
+          } catch (_) {
+            providerProfiles.gemini.apiKey = savedKeys;
           }
         }
+        const rawProvider = parsedData?.provider === "qwen" ? "venice" : (parsedData?.provider || "gemini");
+        loadProviderIntoInputs(providerProfiles[rawProvider] ? rawProvider : "gemini");
+      } catch (_) {
+        loadProviderIntoInputs("gemini");
+      }
+    }
 
-        const res = await fetch(`${root}/models/${encodeURIComponent(model)}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": sessionApiKey },
-          body: JSON.stringify(body)
-        });
-        if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 220)}`);
+    async function sendGemini(messages, onDelta) {
+      const prof = providerProfiles.gemini;
+      const model = normalizeGeminiModel(prof.model);
+      const apiKey = prof.apiKey.trim();
+      const base = (prof.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).replace(/\/+$/, "");
+      const contents = messages.map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content || "" }]
+      }));
+      const body = {
+        contents,
+        systemInstruction: { parts: [{ text: systemPromptInput.value || "" }] },
+        generationConfig: {
+          temperature: Number(tempInput.value) || 0.7,
+          maxOutputTokens: Number(maxTokensInput.value) || 2048
+        }
+      };
+      const endpoint = streamToggle.checked ? "streamGenerateContent?alt=sse&" : "generateContent?";
+      const url = `${base}/models/${encodeURIComponent(model)}:${endpoint}key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+      if (!streamToggle.checked) {
         const data = await res.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const reply = parts.map((p) => p.text || "").join("").trim() || "(Sin texto)";
-        onDelta?.(reply);
-        return { reply, usage: data?.usageMetadata || null, model };
+        recordUsage(data.usageMetadata);
+        return data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let full = "";
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr || jsonStr === "[DONE]") continue;
+          try {
+            const evt = JSON.parse(jsonStr);
+            if (evt.usageMetadata) recordUsage(evt.usageMetadata);
+            const delta = evt?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+            if (delta) { full += delta; onDelta(full); }
+          } catch (_) {}
+        }
+      }
+      return full;
+    }
+
+    async function sendOpenAICompatible(providerKey, messages, onDelta) {
+      const prof = providerProfiles[providerKey];
+      const base = (prof.baseUrl || PROVIDER_DEFAULTS[providerKey].baseUrl).replace(/\/+$/, "");
+      const headers = { "Content-Type": "application/json" };
+      if (prof.apiKey.trim()) headers.Authorization = `Bearer ${prof.apiKey.trim()}`;
+      const payloadMessages = [
+        { role: "system", content: systemPromptInput.value || "" },
+        ...messages.map((m) => ({ role: normalizeRole(m.role), content: m.content || "" }))
+      ];
+      const payload = {
+        model: prof.model,
+        messages: payloadMessages,
+        temperature: Number(tempInput.value) || 0.7,
+        max_tokens: Number(maxTokensInput.value) || 2048,
+        stream: Boolean(streamToggle.checked)
+      };
+      if (providerKey === "venice") {
+        payload.venice_parameters = { include_venice_system_prompt: false };
+      }
+      const res = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`${providerKey} HTTP ${res.status}`);
+      if (!streamToggle.checked) {
+        const data = await res.json();
+        recordUsage(data.usage);
+        return data?.choices?.[0]?.message?.content || "";
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let full = "";
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (raw === "[DONE]") continue;
+          try {
+            const evt = JSON.parse(raw);
+            if (evt.usage) recordUsage(evt.usage);
+            const delta = evt?.choices?.[0]?.delta?.content || "";
+            if (delta) { full += delta; onDelta(full); }
+          } catch (_) {}
+        }
+      }
+      return full;
+    }
+
+    async function sendImageRequest(prompt) {
+      const prof = providerProfiles.image;
+      const headers = { "Content-Type": "application/json" };
+      if (prof.apiKey.trim()) headers.Authorization = `Bearer ${prof.apiKey.trim()}`;
+      const res = await fetch(prof.baseUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model: prof.model, prompt, n: 1 })
+      });
+      if (!res.ok) throw new Error(`Image HTTP ${res.status}`);
+      const data = await res.json();
+      const b64 = data?.data?.[0]?.b64_json;
+      const url = data?.data?.[0]?.url;
+      const src = b64 ? `data:image/png;base64,${b64}` : url;
+      if (!isSafeImageSrc(src)) throw new Error("Respuesta de imagen no válida.");
+      return { text: `Imagen generada (${prof.model})`, images: [src] };
+    }
+
+    async function runAssistantTurn(thread) {
+      const provider = providerSelect.value;
+      syncInputsToProvider();
+      const prof = providerProfiles[provider];
+
+      if (provider === "gemini" && !prof.apiKey.trim()) {
+        throw new Error("Falta la API key de Gemini.");
+      }
+      if (provider === "image") {
+        const lastUser = [...thread.messages].reverse().find((m) => m.role === "user");
+        return await sendImageRequest(lastUser?.content || "");
+      }
+      if (provider === "video") {
+        return { text: "El flujo de video BYOK requiere un adaptador asíncrono (POST job + polling de estado) para tu proveedor." };
       }
 
-      const hasPdf = thread.messages.some((m) => Array.isArray(m.files) && m.files.some((f) => f.kind === "pdf"));
-      if (hasPdf) throw new Error("En OpenAI/Compatible este cliente no envía PDFs; usa Gemini o texto/imágenes.");
-
-      const res = await fetch(`${root}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionApiKey}` },
-        body: JSON.stringify({
-          model,
-          temperature,
-          max_tokens: maxOutputTokens,
-          messages: [
-            { role: "system", content: sys },
-            ...thread.messages.map((m) => {
-              const safeImgs = (m.images || []).filter(isSafeImageSrc);
-              const combinedText = buildPromptWithFiles(m.content || "", m.files);
-              return {
-                role: normalizeRole(m.role),
-                content: safeImgs.length
-                  ? [
-                      ...(combinedText ? [{ type: "text", text: combinedText }] : []),
-                      ...safeImgs.map((url) => ({ type: "image_url", image_url: { url } }))
-                    ]
-                  : combinedText
-              };
-            })
-          ]
-        })
-      });
-      if (!res.ok) throw new Error(`API ${res.status}: ${(await res.text()).slice(0, 220)}`);
-      const data = await res.json();
-      const reply = data?.choices?.[0]?.message?.content || "(Sin texto)";
-      onDelta?.(reply);
-      return { reply, usage: data?.usage || null, model };
-    }
-
-    async function maybeSummarizeThread(thread) {
-      if (!autoSummaryToggle.checked || !sessionApiKey) return;
-      if (thread.messages.length < SUMMARY_TRIGGER_MESSAGES) return;
-      const toSummarize = thread.messages.slice(0, thread.messages.length - SUMMARY_KEEP_RECENT);
-      const keepRecent = thread.messages.slice(-SUMMARY_KEEP_RECENT);
-      const transcript = toSummarize.map((m) => `${normalizeRole(m.role)}: ${(m.content || "").slice(0, 600)}`).join("\n");
-
-      try {
-        const tempThread = {
-          summary: thread.summary,
-          messages: [{
-            role: "user",
-            content: `Resume en 5-8 líneas los hechos, decisiones y contexto clave de estos turnos anteriores:\n\n${transcript}`
-          }]
-        };
-        const { reply, usage } = await askChatBYOK(tempThread, null);
-        recordUsage(usage);
-        thread.summary = thread.summary ? `${thread.summary}\n${reply}` : reply;
-        thread.messages = keepRecent;
-      } catch (_) {}
-    }
-
-    async function runAssistantTurn(thread, unsupportedNames = []) {
-      isBusy = true;
-      el("status-text").textContent = streamToggle.checked ? "Transmitiendo..." : "Enviando...";
-      const assistantMsg = { role: "assistant", content: "", meta: normalizeGeminiModel(modelInput.value) };
+      const assistantMsg = { role: "assistant", content: "", meta: `${provider} · ${prof.model}` };
       thread.messages.push(assistantMsg);
       renderChat();
 
-      try {
-        const { reply, usage, model } = await askChatBYOK(thread, (partial) => {
-          assistantMsg.content = partial;
-          renderChat();
-        });
-        const suffix = unsupportedNames.length
-          ? `\n\n[Aviso: no se pudieron leer en navegador: ${unsupportedNames.join(", ")}]`
-          : "";
-        assistantMsg.content = `${reply}${suffix}`;
-        assistantMsg.meta = model;
-        recordUsage(usage);
-        await maybeSummarizeThread(thread);
-        renderChat();
-        saveLocal();
-        el("status-text").textContent = "Listo";
-      } catch (err) {
-        thread.messages.pop();
-        renderChat();
-        el("status-text").textContent = `Error: ${err.message}`;
-      } finally {
-        isBusy = false;
-      }
+      const contextMessages = thread.messages.slice(0, -1);
+      const reply = provider === "gemini"
+        ? await sendGemini(contextMessages, (partial) => {
+            assistantMsg.content = partial;
+            const last = el("chat-stream").lastElementChild?.querySelector(".md-body");
+            if (last) last.innerHTML = renderMarkdown(partial);
+          })
+        : await sendOpenAICompatible(provider, contextMessages, (partial) => {
+            assistantMsg.content = partial;
+            const last = el("chat-stream").lastElementChild?.querySelector(".md-body");
+            if (last) last.innerHTML = renderMarkdown(partial);
+          });
+
+      assistantMsg.content = reply || "(sin contenido)";
+      renderChat();
+      return assistantMsg;
     }
 
     async function retryLastAssistant() {
       if (isBusy) return;
       const thread = activeThread();
-      if (!thread.messages.length) return;
-      if (normalizeRole(thread.messages[thread.messages.length - 1].role) === "assistant") {
+      if (thread.messages.length && thread.messages[thread.messages.length - 1].role === "assistant") {
         thread.messages.pop();
       }
-      await runAssistantTurn(thread);
+      isBusy = true;
+      try {
+        await runAssistantTurn(thread);
+        saveLocal();
+      } catch (err) {
+        thread.messages.push({ role: "assistant", content: `Error: ${err.message}`, meta: "error" });
+        renderChat();
+      } finally {
+        isBusy = false;
+      }
     }
 
-    async function send() {
+    async function handleSend() {
       if (isBusy) return;
-      const raw = promptInput.value.trim();
-      const supportedFiles = pendingFiles.filter((f) => f.kind !== "unsupported");
-      if (!raw && !pendingImages.length && !supportedFiles.length) return;
+      syncInputsToProvider();
+      const thread = activeThread();
+      let text = (promptInput.value || "").trim();
 
-      const unsupportedNames = pendingFiles.filter((f) => f.kind === "unsupported").map((f) => f.name);
-      const report = compressText(raw);
-      renderDiff(report.diff);
-      const payload = compressToggle.checked && raw ? (report.compressedText || raw) : raw;
+      if (compressToggle.checked && text.includes("\n") && CRITICAL_RE.test(text)) {
+        const { compressedText, diff } = compressText(text);
+        renderDiff(diff);
+        text = compressedText;
+      }
+      if (text.length > MAX_TEXT_CHARS) {
+        text = text.slice(0, MAX_TEXT_CHARS);
+      }
 
-      const imgs = pendingImages.map((x) => x.dataUrl).filter(isSafeImageSrc);
-      const files = supportedFiles.map((x) => ({ ...x }));
+      const fileParts = pendingFiles.filter((f) => f.textContent).map((f) => `\n\n[${f.name}]\n${f.textContent.slice(0, MAX_TEXT_CHARS)}`).join("");
+      const finalContent = `${text}${fileParts}`.trim();
+      if (!finalContent && !pendingImages.length) return;
+
+      const userMsg = {
+        role: "user",
+        content: finalContent,
+        meta: `${providerSelect.value} · ${modelInput.value.trim()}`,
+        images: pendingImages.map((i) => i.dataUrl),
+        files: pendingFiles.map((f) => ({ name: f.name }))
+      };
+      thread.messages.push(userMsg);
+      if (thread.title === "Nueva conversación" && text) {
+        thread.title = text.slice(0, 36);
+      }
+
+      promptInput.value = "";
       pendingImages = [];
       pendingFiles = [];
       renderAttachments();
-
-      const thread = activeThread();
-      if (thread.messages.length === 0) {
-        const fallbackTitle = imgs.length ? "Imagen adjunta" : (files[0]?.name || "Conversación");
-        thread.title = (raw || fallbackTitle).slice(0, 36);
-      }
-
-      thread.messages.push({ role: "user", content: payload, images: imgs, files, meta: "Tú" });
-      promptInput.value = "";
-      updateCounter();
       renderSidebar();
       renderChat();
 
-      await runAssistantTurn(thread, unsupportedNames);
-    }
-
-    async function addFilesList(list) {
-      for (const f of Array.from(list || [])) {
-        if (f.type && f.type.startsWith("image/")) {
-          if (f.size > MAX_BINARY_BYTES) {
-            el("status-text").textContent = `Aviso: ${f.name} supera el límite de 15 MB.`;
-            continue;
-          }
-          const dataUrl = await new Promise((resolve) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result);
-            r.readAsDataURL(f);
-          });
-          if (isSafeImageSrc(dataUrl)) {
-            pendingImages.push({ name: f.name || "captura.png", dataUrl });
-          }
-          continue;
-        }
-        const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-        const isText = (f.type && f.type.startsWith("text/")) || TEXT_EXT_RE.test(f.name);
-        if (isPdf) {
-          if (f.size > MAX_BINARY_BYTES) {
-            el("status-text").textContent = `Aviso: ${f.name} supera el límite de 15 MB.`;
-            continue;
-          }
-          const dataUrl = await new Promise((resolve) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result);
-            r.readAsDataURL(f);
-          });
-          pendingFiles.push({ name: f.name, kind: "pdf", dataUrl });
-        } else if (isText) {
-          const fullText = await new Promise((resolve) => {
-            const r = new FileReader();
-            r.onload = () => resolve(String(r.result || ""));
-            r.readAsText(f);
-          });
-          const truncated = fullText.length > MAX_TEXT_CHARS
-            ? `${fullText.slice(0, MAX_TEXT_CHARS)}\n...[truncado a ${MAX_TEXT_CHARS} caracteres]`
-            : fullText;
-          pendingFiles.push({ name: f.name, kind: "text", textContent: truncated });
-        } else {
-          pendingFiles.push({ name: f.name, kind: "unsupported" });
-        }
+      if (autoSummaryToggle.checked && thread.messages.length >= SUMMARY_TRIGGER_MESSAGES) {
+        const older = thread.messages.slice(0, -SUMMARY_KEEP_RECENT);
+        thread.summary = `${thread.summary ? thread.summary + " | " : ""}${older.slice(-3).map((m) => `${m.role}: ${(m.content || "").slice(0, 80)}`).join(" / ")}`.slice(0, 600);
+        thread.messages = thread.messages.slice(-SUMMARY_KEEP_RECENT);
       }
-      renderAttachments();
-    }
 
-    function downloadFile(filename, content, mime) {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    el("export-json-btn").addEventListener("click", () => {
-      const t = activeThread();
-      downloadFile(`${(t.title || "chat").replace(/[^\w-]+/g, "_")}.json`, JSON.stringify(t, null, 2), "application/json");
-    });
-
-    el("export-md-btn").addEventListener("click", () => {
-      const t = activeThread();
-      const lines = [`# ${t.title || "Conversación"}`];
-      if (t.summary) lines.push(`\n> Resumen previo: ${t.summary}`);
-      for (const m of t.messages) {
-        const role = normalizeRole(m.role);
-        lines.push(`\n## ${role === "user" ? "Tú" : (m.meta || "Asistente")}\n\n${m.content || ""}`);
-      }
-      downloadFile(`${(t.title || "chat").replace(/[^\w-]+/g, "_")}.md`, lines.join("\n"), "text/markdown");
-    });
-
-    el("import-btn").addEventListener("click", () => el("import-file-input").click());
-    el("import-file-input").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+      isBusy = true;
       try {
-        const parsed = JSON.parse(await file.text());
-        if (Array.isArray(parsed.messages)) {
-          const id = `imp_${Date.now()}`;
-          state.threads.unshift({
-            id,
-            title: String(parsed.title || file.name.replace(/\.json$/i, "")).slice(0, 60),
-            summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 4000) : "",
-            messages: parsed.messages.map((m) => ({
-              role: normalizeRole(m.role),
-              content: String(m.content || ""),
-              meta: String(m.meta || ""),
-              images: Array.isArray(m.images) ? m.images.filter(isSafeImageSrc) : [],
-              files: Array.isArray(m.files) ? m.files : []
-            }))
-          });
-          state.activeId = id;
-          renderSidebar();
+        const result = await runAssistantTurn(thread);
+        if (result?.images) {
+          thread.messages.push({ role: "assistant", content: result.text, images: result.images, meta: "image" });
           renderChat();
-          saveLocal();
-          el("status-text").textContent = "Chat importado";
         }
-      } catch (_) {
-        el("status-text").textContent = "JSON inválido al importar";
+        saveLocal();
+      } catch (err) {
+        thread.messages.push({ role: "assistant", content: `Error: ${err.message}`, meta: "error" });
+        renderChat();
+      } finally {
+        isBusy = false;
       }
-      e.target.value = "";
+    }
+
+    quickModelSelect.addEventListener("change", () => {
+      const [provider, model] = quickModelSelect.value.split("::");
+      if (!providerProfiles[provider]) return;
+      providerProfiles[provider].model = model || providerProfiles[provider].model;
+      loadProviderIntoInputs(provider);
+      saveLocal();
+    });
+
+    providerSelect.addEventListener("change", () => {
+      loadProviderIntoInputs(providerSelect.value);
+      saveLocal();
+    });
+
+    [baseUrlInput, modelInput, apiKeyInput].forEach((input) => {
+      input.addEventListener("input", () => {
+        syncInputsToProvider();
+        saveLocal();
+      });
     });
 
     presetSelect.addEventListener("change", () => {
-      if (presetSelect.value !== "custom" && PRESETS[presetSelect.value]) {
+      if (PRESETS[presetSelect.value]) {
         systemPromptInput.value = PRESETS[presetSelect.value];
         saveLocal();
       }
     });
-    systemPromptInput.addEventListener("input", () => {
-      presetSelect.value = "custom";
-      saveLocal();
-    });
 
-    el("attach-btn").addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", async (e) => { await addFilesList(e.target.files); fileInput.value = ""; });
-    el("doc-btn").addEventListener("click", () => docInput.click());
-    docInput.addEventListener("change", async (e) => { await addFilesList(e.target.files); docInput.value = ""; });
-
-    promptInput.addEventListener("paste", async (e) => {
-      const items = Array.from(e.clipboardData?.items || []);
-      const imgs = items.filter((it) => it.type.startsWith("image/")).map((it) => it.getAsFile()).filter(Boolean);
-      if (imgs.length) {
-        e.preventDefault();
-        await addFilesList(imgs);
-      }
-    });
-
-    const composerWrap = el("composer-wrap");
-    ["dragenter", "dragover"].forEach((ev) => {
-      composerWrap.addEventListener(ev, (e) => { e.preventDefault(); composerWrap.classList.add("dragover"); });
-    });
-    ["dragleave", "drop"].forEach((ev) => {
-      composerWrap.addEventListener(ev, (e) => { e.preventDefault(); composerWrap.classList.remove("dragover"); });
-    });
-    composerWrap.addEventListener("drop", async (e) => {
-      if (e.dataTransfer?.files?.length) await addFilesList(e.dataTransfer.files);
-    });
-
-    providerSelect.addEventListener("change", () => {
-      if (providerSelect.value === "gemini") {
-        baseUrlInput.value = "https://generativelanguage.googleapis.com/v1beta";
-        modelInput.value = DEFAULT_GEMINI_MODEL;
-      } else {
-        baseUrlInput.value = "https://api.openai.com/v1";
-        modelInput.value = "gpt-4o-mini";
-      }
-      syncModelBadge();
-      saveLocal();
-    });
-
-    modelInput.addEventListener("input", () => { syncModelBadge(); saveLocal(); });
-    promptInput.addEventListener("input", updateCounter);
-
-    apiKeyInput.addEventListener("input", (e) => {
-      sessionApiKey = e.target.value.trim();
-      el("status-text").textContent = sessionApiKey ? "Clave lista" : "Sin clave";
-      saveLocal();
-    });
+    [tempInput, maxTokensInput, systemPromptInput, streamToggle, compressToggle, autoSummaryToggle, saveChatsToggle, rememberKeyToggle]
+      .forEach((ctrl) => ctrl.addEventListener("change", saveLocal));
 
     el("forget-key-btn").addEventListener("click", () => {
-      sessionApiKey = "";
+      for (const k of Object.keys(providerProfiles)) providerProfiles[k].apiKey = "";
       apiKeyInput.value = "";
+      rememberKeyToggle.checked = false;
       localStorage.removeItem(STORE_KEY);
-      el("status-text").textContent = "Clave olvidada";
+      el("status-text").textContent = "Sin clave";
     });
 
     el("new-chat-btn").addEventListener("click", () => {
@@ -1287,7 +1307,8 @@
 
     el("del-chat-btn").addEventListener("click", () => {
       if (state.threads.length === 1) {
-        state.threads[0] = { id: state.threads[0].id, title: "Nueva conversación", summary: "", messages: [] };
+        state.threads[0] = { id: "t1", title: "Nueva conversación", summary: "", messages: [] };
+        state.activeId = "t1";
       } else {
         state.threads = state.threads.filter((t) => t.id !== state.activeId);
         state.activeId = state.threads[0].id;
@@ -1297,21 +1318,827 @@
       saveLocal();
     });
 
-    [
-      saveChatsToggle, rememberKeyToggle, compressToggle, streamToggle, autoSummaryToggle,
-      baseUrlInput, tempInput, maxTokensInput
-    ].forEach((node) => node.addEventListener("change", saveLocal));
+    el("export-json-btn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(activeThread(), null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${activeThread().id}.json`;
+      a.click();
+    });
 
-    el("send-btn").addEventListener("click", send);
+    el("export-md-btn").addEventListener("click", () => {
+      const t = activeThread();
+      const md = t.messages.map((m) => `### ${m.role}\n\n${m.content || ""}`).join("\n\n");
+      const blob = new Blob([md], { type: "text/markdown" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${t.id}.md`;
+      a.click();
+    });
+
+    el("import-btn").addEventListener("click", () => el("import-file-input").click());
+    el("import-file-input").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const data = JSON.parse(await file.text());
+      if (Array.isArray(data.messages)) {
+        const id = `imp_${Date.now()}`;
+        state.threads.unshift({ id, title: data.title || file.name, summary: data.summary || "", messages: data.messages });
+        state.activeId = id;
+        renderSidebar();
+        renderChat();
+        saveLocal();
+      }
+    });
+
+    el("attach-btn").addEventListener("click", () => fileInput.click());
+    el("doc-btn").addEventListener("click", () => docInput.click());
+
+    fileInput.addEventListener("change", async () => {
+      for (const file of Array.from(fileInput.files || [])) {
+        if (file.size > MAX_BINARY_BYTES) continue;
+        const dataUrl = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.onerror = rej;
+          r.readAsDataURL(file);
+        });
+        if (isSafeImageSrc(dataUrl)) pendingImages.push({ name: file.name, dataUrl });
+      }
+      fileInput.value = "";
+      renderAttachments();
+    });
+
+    docInput.addEventListener("change", async () => {
+      for (const file of Array.from(docInput.files || [])) {
+        if (file.size > MAX_BINARY_BYTES) continue;
+        if (TEXT_EXT_RE.test(file.name) || file.type.startsWith("text/")) {
+          pendingFiles.push({ name: file.name, textContent: await file.text() });
+        } else {
+          pendingFiles.push({ name: file.name, kind: "unsupported" });
+        }
+      }
+      docInput.value = "";
+      renderAttachments();
+    });
+
+    promptInput.addEventListener("input", updateCounter);
     promptInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSend();
+      }
+    });
+    el("send-btn").addEventListener("click", handleSend);
+
+    const wrap = el("composer-wrap");
+    ["dragenter", "dragover"].forEach((ev) => wrap.addEventListener(ev, (e) => { e.preventDefault(); wrap.classList.add("dragover"); }));
+    ["dragleave", "drop"].forEach((ev) => wrap.addEventListener(ev, (e) => { e.preventDefault(); wrap.classList.remove("dragover"); }));
+    wrap.addEventListener("drop", async (e) => {
+      for (const file of Array.from(e.dataTransfer?.files || [])) {
+        if (file.type.startsWith("image/") && file.size <= MAX_BINARY_BYTES) {
+          const dataUrl = await new Promise((res) => {
+            const r = new FileReader();
+            r.onload = () => res(r.result);
+            r.readAsDataURL(file);
+          });
+          if (isSafeImageSrc(dataUrl)) pendingImages.push({ name: file.name, dataUrl });
+        } else if (TEXT_EXT_RE.test(file.name)) {
+          pendingFiles.push({ name: file.name, textContent: await file.text() });
+        }
+      }
+      renderAttachments();
     });
 
     loadLocal();
     renderSidebar();
     renderChat();
+    updateSessionUsageBox();
     updateCounter();
+
+    // Guard minimo de los selectores: solo Gemini activo; "Proximamente" nunca seleccionable.
+    (() => {
+      const geminiQuick = quickModelSelect.querySelector('option[value^="gemini::"]');
+      const forzarGemini = () => {
+        const opt = providerSelect.querySelector('option[value="gemini"]');
+        const geminiQuickVal = geminiQuick && !geminiQuick.disabled ? geminiQuick.value : "";
+        const malProveedor = !opt || opt.disabled || providerSelect.value !== "gemini";
+        const malRapido = geminiQuickVal && quickModelSelect.value !== geminiQuickVal;
+        if (!malProveedor && !malRapido) return;
+        if (malProveedor) {
+          providerSelect.value = "gemini";
+          loadProviderIntoInputs("gemini");
+        }
+        if (geminiQuickVal) quickModelSelect.value = geminiQuickVal;
+      };
+      providerSelect.addEventListener("change", forzarGemini);
+      quickModelSelect.addEventListener("change", forzarGemini);
+      window.addEventListener("load", forzarGemini);
+      forzarGemini();
+    })();
+  </script>
+  <script>
+    (() => {
+      "use strict";
+      // Panel de relevo aislado: usa SOLO claves propias, sin tocar SSE, BYOK ni chats.
+      const TB_KEY_DIARIO = "tokengate_byok_diario_v1";
+      const TB_KEY_QA = "tokengate_byok_qa_v1";
+      const TB_KEY_INYECTAR = "tokengate_byok_diario_inyectar_v1";
+      const TB_MAX_ENTRIES = 200;
+      const TB_MAX_NOTAS = 3;
+      const TB_MAX_NOTA_CHARS = 240;
+      const TB_MARCA = "\n\nNotas relevantes del diario del proyecto:\n";
+      const TB_UMBRAL = 20;
+      const TB_CRITICAL_RE = /\b(ERROR|PANIC|FATAL|Exception)\b/;
+
+      const tbEl = (id) => document.getElementById(id);
+      if (!tbEl("tb-panel")) return;
+
+      const TB_REGLAS = [
+        { nombre: "Modulo de Python no encontrado", patron: /ModuleNotFoundError|No module named/i,
+          significado: "Falta instalar una pieza del programa o se usa el Python equivocado.",
+          causa: "Dependencia no instalada o entorno virtual desactivado.",
+          solucion: "Activa el entorno virtual y ejecuta: pip install -r requirements.txt" },
+        { nombre: "Archivo o carpeta no existe", patron: /FileNotFoundError|No such file or directory|cannot find the path/i,
+          significado: "Se busco una ruta que no existe.",
+          causa: "Ruta mal escrita, archivo movido o carpeta de trabajo incorrecta.",
+          solucion: "Comprueba la ruta y desde que carpeta lanzas el comando." },
+        { nombre: "Permiso denegado", patron: /PermissionError|Access is denied|Permission denied/i,
+          significado: "El sistema no dejo leer, escribir o borrar algo.",
+          causa: "Archivo abierto por otro programa o carpeta protegida.",
+          solucion: "Cierra el programa que lo usa o mueve el proyecto a tu carpeta de usuario." },
+        { nombre: "Puerto ocupado", patron: /Address already in use|WinError 10048|Only one usage of each socket/i,
+          significado: "El puerto que quiere usar ya esta ocupado.",
+          causa: "Hay otro servidor encendido en ese puerto.",
+          solucion: "Cierra el otro servidor o cambia de puerto (por ejemplo --port 8001)." },
+        { nombre: "No se pudo conectar", patron: /ConnectionRefusedError|Failed to establish a new connection|ECONNREFUSED|WinError 10061/i,
+          significado: "Se intento hablar con un servicio y nadie respondio.",
+          causa: "Servidor apagado, puerto incorrecto o sin conexion.",
+          solucion: "Arranca el servicio primero y comprueba el puerto." },
+        { nombre: "Error de sintaxis", patron: /SyntaxError|IndentationError|TabError/i,
+          significado: "El codigo tiene un error de escritura (parentesis, comillas o sangria).",
+          causa: "Se rompio el formato al editar el archivo.",
+          solucion: "Mira la linea indicada y pide a OpenCode que corrija solo esa linea." },
+        { nombre: "Nombre no definido", patron: /NameError|is not defined/i,
+          significado: "Se uso un nombre que no existe en ese momento.",
+          causa: "Falta un import, hay una errata o se uso antes de crearlo.",
+          solucion: "Revisa el nombre exacto y los imports." },
+        { nombre: "Tipo de dato incorrecto", patron: /TypeError|AttributeError|KeyError|IndexError|ValueError/i,
+          significado: "El programa esperaba un dato y recibio otro, o no encontro una clave/posicion.",
+          causa: "Dato vacio o con formato distinto al esperado.",
+          solucion: "Valida ese dato antes de usarlo y contempla el caso vacio." },
+        { nombre: "Error de compilacion Rust", patron: /error\[E\d+\]|could not compile|cargo failed/i,
+          significado: "Rust no pudo compilar el proyecto.",
+          causa: "Error de tipos, lifetimes o dependencia en el codigo Rust.",
+          solucion: "Lee el codigo de error E#### y pide a OpenCode que corrija solo ese archivo." },
+        { nombre: "Error al instalar paquetes", patron: /pip.*error|No matching distribution|Failed building wheel/i,
+          significado: "Fallo la instalacion de una dependencia.",
+          causa: "Version de Python incompatible, nombre mal escrito o sin red.",
+          solucion: "Comprueba python --version y actualiza pip antes de repetir." },
+        { nombre: "Comando no encontrado", patron: /command not found|is not recognized as an internal or external command/i,
+          significado: "El sistema no encontro el comando.",
+          causa: "No esta instalado, no esta en el PATH o falta activar el entorno.",
+          solucion: "Activa el entorno o usa 'python -m ...' / 'cargo ...' segun corresponda." },
+        { nombre: "Tiempo de espera agotado", patron: /Timeout|timed out|ReadTimeout|ConnectTimeout/i,
+          significado: "La operacion tardo demasiado y se cancelo.",
+          causa: "Servicio lento, sin red o recurso bloqueado.",
+          solucion: "Comprueba la conexion o aumenta el tiempo de espera." },
+        { nombre: "Error leyendo JSON", patron: /JSONDecodeError|json\.decoder|Expecting value/i,
+          significado: "El JSON esta vacio, cortado o mal formado.",
+          causa: "Archivo guardado a medias o contenido no valido.",
+          solucion: "Revisa el archivo y regeneralo si es seguro." },
+        { nombre: "Error HTTP 404 / 500", patron: /\b404\b|\b500\b|Not Found|Internal Server Error/i,
+          significado: "404 = ruta no encontrada; 500 = fallo interno del servidor.",
+          causa: "URL incorrecta o error dentro del servidor.",
+          solucion: "Si es 404 revisa la URL; si es 500 mira la consola del servidor." },
+        { nombre: "Test fallido", patron: /FAILED|AssertionError|test result: FAILED/i,
+          significado: "Una prueba esperaba un resultado y obtuvo otro.",
+          causa: "Un cambio reciente rompio un comportamiento previo.",
+          solucion: "Revisa que prueba fallo y arregla solo esa parte." }
+      ];
+
+      function tbLeer(clave, defecto) {
+        try {
+          const raw = localStorage.getItem(clave);
+          return raw ? JSON.parse(raw) : defecto;
+        } catch (_) { return defecto; }
+      }
+      function tbGuardar(clave, valor) {
+        try { localStorage.setItem(clave, JSON.stringify(valor)); return true; }
+        catch (_) { return false; }
+      }
+      function tbAhora() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+
+      // --- 1) Diario de 3 lineas ---
+      function renderPines() {
+        const wrap = tbEl("tb-diario-pins");
+        const arr = tbLeer(TB_KEY_DIARIO, []);
+        const lista = Array.isArray(arr) ? arr : [];
+        wrap.textContent = "";
+        if (!lista.length) return;
+        const titulo = document.createElement("span");
+        titulo.className = "muted";
+        titulo.textContent = "Fijar notas:";
+        wrap.append(titulo);
+        lista.slice(-10).reverse().forEach((e, pos) => {
+          const idx = lista.length - 1 - pos;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = (e.pinned ? "★ Fijada " : "☆ Fijar ") + `#${idx + 1}`;
+          btn.addEventListener("click", () => {
+            const actual = tbLeer(TB_KEY_DIARIO, []);
+            if (!Array.isArray(actual) || !actual[idx]) return;
+            actual[idx].pinned = !actual[idx].pinned;
+            tbGuardar(TB_KEY_DIARIO, actual);
+            renderDiario();
+          });
+          wrap.append(btn);
+        });
+      }
+
+      function renderDiario() {
+        const entradas = tbLeer(TB_KEY_DIARIO, []);
+        const box = tbEl("tb-diario-out");
+        const lista = Array.isArray(entradas) ? entradas : [];
+        const fijadas = lista.filter((e) => e && e.pinned).length;
+        tbEl("tb-inyectar-info").textContent = `${lista.length} entradas · ${fijadas} fijadas · max ${TB_MAX_NOTAS} inyectadas`;
+        if (!lista.length) {
+          box.textContent = "Sin entradas todavia.";
+          renderPines();
+          return;
+        }
+        const recientes = lista.slice(-10).reverse();
+        box.textContent = "# Diario de decisiones (tokengate Studio)\n\n" + recientes.map((e) =>
+          `## ${e.fecha || "?"}${e.pinned ? " [FIJADA]" : ""}\n- **Problema:** ${e.problema || "?"}\n- **Cambio:** ${e.cambio || "?"}\n- **Como probarlo:** ${e.prueba || "?"}`
+        ).join("\n\n") + "\n";
+        renderPines();
+      }
+
+      // Inyeccion opcional al systemPrompt antes de enviar (captura, sin tocar handleSend ni SSE/BYOK).
+      function tbPalabras(texto) {
+        return new Set(String(texto || "").toLowerCase().match(/[a-z0-9_-]{3,}/g) || []);
+      }
+
+      function tbNotaLinea(e) {
+        const partes = [e.problema, e.cambio, e.prueba].map((x) => String(x || "").trim()).filter(Boolean);
+        const linea = partes.join(" | ").replace(/\s+/g, " ").slice(0, TB_MAX_NOTA_CHARS);
+        return (e.pinned ? "[FIJADA] " : "") + linea;
+      }
+
+      function tbNotasRelevantes(textoUsuario) {
+        const palabras = tbPalabras(textoUsuario);
+        const arr = tbLeer(TB_KEY_DIARIO, []);
+        const lista = Array.isArray(arr) ? arr : [];
+        return lista.map((e, idx) => {
+          const texto = [e.problema, e.cambio, e.prueba].join(" ").toLowerCase();
+          const palabrasNota = texto.match(/[a-z0-9_-]{3,}/g) || [];
+          const coincidencias = palabrasNota.reduce((n, p) => n + (palabras.has(p) ? 1 : 0), 0);
+          return { e, idx, score: coincidencias + (e.pinned ? 3 : 0) };
+        })
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score || b.idx - a.idx)
+          .slice(0, TB_MAX_NOTAS)
+          .map((x) => "- " + tbNotaLinea(x.e));
+      }
+
+      const tbInyectar = tbEl("tb-inyectar-check");
+      try { tbInyectar.checked = tbLeer(TB_KEY_INYECTAR, false) === true; } catch (_) {}
+      tbInyectar.addEventListener("change", () => tbGuardar(TB_KEY_INYECTAR, tbInyectar.checked));
+
+      function tbQuitarNotas(texto) {
+        const txt = String(texto || "");
+        const i = txt.indexOf(TB_MARCA);
+        return i >= 0 ? txt.slice(0, i) : txt;
+      }
+
+      function tbInyectarAntesDeEnviar() {
+        if (!tbInyectar.checked) return () => {};
+        const sy = tbEl("system-prompt");
+        const pi = tbEl("prompt-input");
+        if (!sy || !pi) return () => {};
+        const base = tbQuitarNotas(sy.value);
+        const notas = tbNotasRelevantes(pi.value);
+        if (!notas.length) return () => {};
+        sy.value = base + TB_MARCA + notas.join("\n");
+        return () => { sy.value = base; };
+      }
+
+      document.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest("#send-btn")) {
+          const restaurar = tbInyectarAntesDeEnviar();
+          setTimeout(restaurar, 0);
+        }
+      }, true);
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target && e.target.id === "prompt-input" && e.key === "Enter" && !e.shiftKey) {
+          const restaurar = tbInyectarAntesDeEnviar();
+          setTimeout(restaurar, 0);
+        }
+      }, true);
+
+      tbEl("tb-diario-btn").addEventListener("click", () => {
+        const problema = tbEl("tb-problema").value.trim();
+        const cambio = tbEl("tb-cambio").value.trim();
+        const prueba = tbEl("tb-prueba").value.trim();
+        const box = tbEl("tb-diario-out");
+        if (!problema || !cambio || !prueba) {
+          box.textContent = "Rellena las 3 lineas (problema, cambio y como probarlo) antes de guardar.";
+          return;
+        }
+        const entradas = tbLeer(TB_KEY_DIARIO, []);
+        const lista = Array.isArray(entradas) ? entradas : [];
+        lista.push({ fecha: tbAhora(), problema: problema.slice(0, 600), cambio: cambio.slice(0, 600), prueba: prueba.slice(0, 600) });
+        while (lista.length > TB_MAX_ENTRIES) lista.shift();
+        if (!tbGuardar(TB_KEY_DIARIO, lista)) {
+          box.textContent = "No se pudo guardar en este navegador (localStorage lleno o bloqueado).";
+          return;
+        }
+        tbEl("tb-problema").value = "";
+        tbEl("tb-cambio").value = "";
+        tbEl("tb-prueba").value = "";
+        renderDiario();
+      });
+
+      tbEl("tb-export-md-btn").addEventListener("click", () => {
+        const entradas = tbLeer(TB_KEY_DIARIO, []);
+        const lista = Array.isArray(entradas) ? entradas : [];
+        const md = "# Diario de decisiones\n\nResumen en 3 lineas por decision.\n\n" +
+          lista.slice().reverse().map((e) =>
+            `## ${e.fecha || "?"}\n- **Problema:** ${e.problema || "?"}\n- **Cambio:** ${e.cambio || "?"}\n- **Como probarlo:** ${e.prueba || "?"}`
+          ).join("\n\n") + "\n";
+        const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "diario-decisiones.md";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+
+      // --- 2) Traductor con compresion en cliente ---
+      function tbComprimir(raw) {
+        const lineas = raw.split(/\r?\n/);
+        const vistas = new Set();
+        const kept = [];
+        const diff = [];
+        for (const linea of lineas) {
+          const t = linea.trim();
+          if (!t) continue;
+          const crit = TB_CRITICAL_RE.test(linea);
+          const norm = t.replace(/\d+/g, "<N>");
+          if (crit || !vistas.has(norm)) {
+            vistas.add(norm);
+            kept.push(linea);
+            diff.push("+ " + linea);
+          } else {
+            diff.push("- " + linea);
+          }
+        }
+        const out = [];
+        let pend = null, n = 0;
+        const volcar = () => {
+          if (pend !== null) out.push(n > 1 ? `${pend} (x${n})` : pend);
+          pend = null; n = 0;
+        };
+        for (const l of kept) {
+          if (pend === l) n++;
+          else { volcar(); pend = l; n = 1; }
+        }
+        volcar();
+        return {
+          texto: out.join("\n"),
+          diff,
+          original: lineas.filter((l) => l.trim()).length,
+          final: out.length,
+          ahorro: Math.max(0, Math.round((raw.length - out.join("\n").length) / 4))
+        };
+      }
+
+      function tbLineaClave(texto) {
+        const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (!lineas.length) return "(sin texto)";
+        for (let i = lineas.length - 1; i >= 0; i--) {
+          if (/(error|exception|traceback|failed|denied|not found|no such)/i.test(lineas[i])) {
+            return lineas[i].slice(0, 300);
+          }
+        }
+        return lineas[lineas.length - 1].slice(0, 300);
+      }
+
+      tbEl("tb-traductor-btn").addEventListener("click", () => {
+        const raw = tbEl("tb-error-input").value.trim();
+        const out = tbEl("tb-traductor-out");
+        const diffBox = tbEl("tb-diff");
+        if (!raw) {
+          diffBox.style.display = "none";
+          out.textContent = "Pega el texto del error y pulsa Traducir.";
+          return;
+        }
+        const clave = tbLineaClave(raw);
+        const coincidencias = TB_REGLAS.filter((r) => r.patron.test(raw)).slice(0, 3);
+        const lineasNoVacias = raw.split(/\r?\n/).filter((l) => l.trim()).length;
+        const comprime = lineasNoVacias > TB_UMBRAL;
+        const res = tbComprimir(raw);
+        const fragmento = comprime ? res.texto.slice(0, 1200) : raw.slice(0, 1200);
+
+        if (comprime) {
+          diffBox.style.display = "block";
+          diffBox.textContent = `Diff de compresion (${res.original} -> ${res.final} lineas, ~${res.ahorro} tokens ahorrados):\n` + res.diff.slice(0, 40).join("\n");
+        } else {
+          diffBox.style.display = "none";
+          diffBox.textContent = "";
+        }
+
+        const lineas = ["", "=== TRADUCTOR DE ERRORES (espanol sencillo) ===", "", `Linea clave detectada: ${clave}`];
+        if (comprime) lineas.push(`Aviso: compresion activada (> ${TB_UMBRAL} lineas): ${res.original} -> ${res.final} lineas (~${res.ahorro} tokens ahorrados).`);
+        lineas.push("");
+        if (coincidencias.length) {
+          coincidencias.forEach((r) => {
+            lineas.push(`Que significa (${r.nombre}): ${r.significado}`);
+            lineas.push(`   Causa probable: ${r.causa}`);
+            lineas.push(`   Que puedes hacer: ${r.solucion}`);
+            lineas.push("");
+          });
+        } else {
+          lineas.push("Que significa: No reconoci este error exacto, pero puedo resumirlo.");
+          lineas.push("   Causa probable: Configuracion, ruta mal puesta o dato inesperado.");
+          lineas.push("   Que puedes hacer: Revisa la linea clave y mandala a OpenCode.");
+          lineas.push("");
+        }
+        lineas.push("--- MENSAJE LISTO PARA COPIAR A OPENCODE ---");
+        lineas.push("Tengo este error en mi proyecto (tokengate). Que veo: " + clave);
+        if (coincidencias.length) lineas.push("Posible causa: " + coincidencias[0].causa);
+        lineas.push("Necesito que lo arregles paso a paso. No toques nada que no haga falta.");
+        lineas.push("");
+        lineas.push(comprime ? "Error comprimido:" : "Error completo:");
+        lineas.push(fragmento);
+        lineas.push("--- FIN DEL MENSAJE ---");
+        lineas.push("");
+        out.textContent = lineas.join("\n");
+      });
+
+      // --- 3) QA verde/rojo de checks del Studio (sin red ni llamadas a la API) ---
+      tbEl("tb-qa-btn").addEventListener("click", () => {
+        const out = tbEl("tb-qa-out");
+        try { if (typeof isBusy !== "undefined" && isBusy) { out.textContent = "Hay un streaming en curso; espera a que termine."; return; } } catch (_) {}
+        const checks = [
+          { nombre: "localStorage disponible", opcional: false, fn: () => {
+              const k = `${TB_KEY_QA}_probe`;
+              tbGuardar(k, "1");
+              const ok = localStorage.getItem(k) === '"1"';
+              localStorage.removeItem(k);
+              return { ok, detalle: ok ? "Lectura y escritura OK." : "No se pudo escribir." };
+            } },
+          { nombre: "Estado del hilo activo valido", opcional: false, fn: () => {
+              const ok = typeof state !== "undefined" && Array.isArray(state.threads) && state.threads.length > 0 && state.threads.some((t) => t.id === state.activeId);
+              return { ok, detalle: ok ? "Hilo activo encontrado." : "No hay hilo activo valido." };
+            } },
+          { nombre: "Proveedor y modelo configurados", opcional: false, fn: () => {
+              const p = tbEl("provider-select")?.value || "";
+              const m = (tbEl("model-input")?.value || "").trim();
+              const ok = !!(p && m);
+              return { ok, detalle: ok ? `${p} / ${m}` : "Falta proveedor o modelo." };
+            } },
+          { nombre: "Compresion de logs en cliente", opcional: false, fn: () => {
+              const r = tbComprimir("INFO ok\nINFO ok\nERROR boom");
+              const ok = r.original === 3 && r.final === 2 && r.texto.includes("ERROR boom");
+              return { ok, detalle: ok ? `${r.original} -> ${r.final} lineas, conserva ERROR.` : "La compresion no se comporta como se esperaba." };
+            } },
+          { nombre: "Diario: formato de 3 lineas", opcional: false, fn: () => {
+              const arr = tbLeer(TB_KEY_DIARIO, []);
+              const lista = Array.isArray(arr) ? arr : [];
+              const ok = lista.every((e) => e && e.problema && e.cambio && e.prueba);
+              return { ok, detalle: ok ? `${lista.length} entradas validas.` : "Hay entradas incompletas." };
+            } },
+          { nombre: "Streaming SSE disponible si esta activado", opcional: true, fn: () => {
+              if (!tbEl("stream-toggle")?.checked) return { ok: true, salta: true, detalle: "Streaming desactivado (no bloquea)." };
+              const ok = typeof ReadableStream !== "undefined";
+              return { ok, detalle: ok ? "ReadableStream disponible." : "Este navegador no soporta streaming." };
+            } },
+          { nombre: "BYOK: clave cargada", opcional: true, fn: () => {
+              const input = (tbEl("api-key-input")?.value || "").trim();
+              let guardada = "";
+              try { guardada = localStorage.getItem("tokengate_byok_key_v1") || ""; } catch (_) {}
+              const ok = !!(input || guardada);
+              return { ok, salta: !ok, detalle: ok ? "Clave presente (no se muestra)." : "Sin clave todavia (no bloquea)." };
+            } }
+        ];
+
+        const resultados = checks.map((c) => {
+          let r;
+          try { r = c.fn(); } catch (e) { r = { ok: false, detalle: "Excepcion: " + (e && e.message ? e.message : e) }; }
+          return { nombre: c.nombre, estado: r.salta ? "SALTADO" : (r.ok ? "OK" : "FALLO"), detalle: r.detalle || "", opcional: c.opcional };
+        });
+        const ok = resultados.filter((r) => r.estado === "OK").length;
+        const fallos = resultados.filter((r) => r.estado === "FALLO").length;
+        const saltados = resultados.filter((r) => r.estado === "SALTADO").length;
+        const resumen = { total: resultados.length, ok, fallos, saltados };
+        const lineas = resultados.map((r) => `[${r.estado === "OK" ? "OK   " : r.estado === "FALLO" ? "FALLO" : "SALTA"}] ${r.nombre}\n        ${r.detalle}`);
+        lineas.push("");
+        lineas.push(`Total: ${resumen.total} | OK: ${ok} | FALLOS: ${fallos} | SALTADOS: ${saltados}`);
+        lineas.push(fallos === 0 ? "RESULTADO FINAL: VERDE (no hay fallos bloqueantes)" : "RESULTADO FINAL: ROJO (hay fallos que revisar)");
+        out.textContent = lineas.join("\n");
+        tbGuardar(TB_KEY_QA, { fecha: tbAhora(), resumen, todo_bien: fallos === 0, resultados });
+      });
+
+      renderDiario();
+    })();
+  </script>
+  <style>
+    #tg-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+    .tg-card { position: relative; width: min(520px, 100%); max-height: 90vh; overflow: auto; padding: 20px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; line-height: 1.5; }
+    #tg-close { position: absolute; top: 10px; right: 10px; }
+    .tg-tabs { display: flex; gap: 8px; margin-right: 44px; flex-wrap: wrap; }
+    .tg-tabs [aria-selected="true"] { border-color: var(--violet); background: var(--panel-2); }
+    .tg-card a { color: var(--cyan); }
+    #tg-lang-details {
+      margin: 10px 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    #tg-lang-summary { cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+    .tg-lang-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .tg-lang-btn[aria-pressed="true"] { border-color: var(--violet); background: var(--panel-2); }
+    [dir="rtl"] .tg-card { text-align: right; }
+    [dir="rtl"] #tg-close { right: auto; left: 10px; }
+    [dir="rtl"] .tg-tabs { margin-right: 0; margin-left: 44px; }
+  </style>
+  <div id="tg-modal" hidden>
+    <div class="tg-card" role="dialog" aria-modal="true" aria-label="Ayuda">
+      <button id="tg-close" type="button" aria-label="Cerrar">×</button>
+      <div class="tg-tabs" role="tablist">
+        <button type="button" role="tab" data-tg-tab="key">API key</button>
+        <button type="button" role="tab" data-tg-tab="panel">Guía del panel</button>
+      </div>
+      <div role="tabpanel" data-tg-pane="key">
+        <p><strong>¿Por qué hace falta?</strong> tokengate no tiene backend: tu navegador conecta directamente con Gemini. La clave se queda en tu equipo (en memoria, o guardada en este navegador si marcas «Recordar») y solo se envía a la API.</p>
+        <ol>
+          <li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> e inicia sesión.</li>
+          <li>Pulsa «Create API key».</li>
+          <li>Copia la clave y pégala en el campo de arriba del Studio.</li>
+        </ol>
+      </div>
+      <div role="tabpanel" data-tg-pane="panel">
+        <p><strong>Diario:</strong> guarda cada decisión en 3 líneas (problema, cambio y cómo probarlo).</p>
+        <p><strong>Traductor/compresión:</strong> pega un error o log; si es largo, se comprime.</p>
+        <p><strong>QA:</strong> comprueba en el navegador que el Studio funciona (verde/rojo).</p>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const modal = document.getElementById("tg-modal");
+      const close = document.getElementById("tg-close");
+      let previo = null;
+      function pestana(id) {
+        modal.querySelectorAll("[data-tg-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tgTab === id)));
+        modal.querySelectorAll("[data-tg-pane]").forEach((c) => { c.hidden = c.dataset.tgPane !== id; });
+      }
+      function cerrar() {
+        modal.hidden = true;
+        if (previo) previo.focus();
+      }
+      document.querySelectorAll("[data-tg-open]").forEach((b) => b.addEventListener("click", () => {
+        previo = b;
+        pestana(b.dataset.tgOpen);
+        modal.hidden = false;
+        close.focus();
+      }));
+      modal.querySelectorAll("[data-tg-tab]").forEach((t) => t.addEventListener("click", () => pestana(t.dataset.tgTab)));
+      close.addEventListener("click", cerrar);
+      modal.addEventListener("click", (e) => { if (e.target === modal) cerrar(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) cerrar(); });
+    })();
+  </script>
+  <script>
+    (function () {
+      const STORAGE_KEY = "tokengate_lang_v1";
+      const SUPPORTED = ["es", "en", "fr", "de", "ja", "zh", "ar"];
+      const OPTIONS = [
+        ["es", "Español"],
+        ["en", "English"],
+        ["fr", "Français"],
+        ["de", "Deutsch"],
+        ["ja", "日本語"],
+        ["zh", "中文"],
+        ["ar", "العربية"]
+      ];
+
+      const I18N = {
+        es: {
+          langLabel: "Idioma",
+          apiBtn: "¿API key?",
+          panelBtn: "Guía del panel",
+          summary: "Notas, compresor y pruebas",
+          tabKey: "API key",
+          tabPanel: "Guía del panel",
+          closeLabel: "Cerrar",
+          keyHtml:
+            "<p><strong>¿Por qué hace falta?</strong> tokengate no tiene backend: tu navegador conecta directamente con Gemini. La clave se queda en tu equipo (en memoria, o guardada en este navegador si marcas «Recordar») y solo se envía a la API.</p>" +
+            '<ol><li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> e inicia sesión.</li>' +
+            "<li>Pulsa «Create API key».</li>" +
+            "<li>Copia la clave y pégala en el campo de arriba del Studio.</li></ol>",
+          panelHtml:
+            "<p><strong>Diario:</strong> guarda cada decisión en 3 líneas (problema, cambio y cómo probarlo).</p>" +
+            "<p><strong>Traductor/compresión:</strong> pega un error o log; si es largo, se comprime.</p>" +
+            "<p><strong>QA:</strong> comprueba en el navegador que el Studio funciona (verde/rojo).</p>"
+        },
+        en: {
+          langLabel: "Language",
+          apiBtn: "API key?",
+          panelBtn: "Panel guide",
+          summary: "Notes, compressor & checks",
+          tabKey: "API key",
+          tabPanel: "Panel guide",
+          closeLabel: "Close",
+          keyHtml:
+            "<p><strong>Why is it needed?</strong> tokengate has no backend: your browser connects directly to Gemini. Your key stays on your device (in memory, or saved in this browser if you check “Remember”) and is only sent to the API.</p>" +
+            '<ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> and sign in.</li>' +
+            "<li>Click “Create API key”.</li>" +
+            "<li>Copy the key and paste it into the Studio field above.</li></ol>",
+          panelHtml:
+            "<p><strong>Journal:</strong> log each decision in 3 lines (issue, change, how to test).</p>" +
+            "<p><strong>Translator/compressor:</strong> paste an error or log; long ones get compressed.</p>" +
+            "<p><strong>QA:</strong> verify in the browser that Studio works (green/red).</p>"
+        },
+        fr: {
+          langLabel: "Langue",
+          apiBtn: "Clé API ?",
+          panelBtn: "Guide du panneau",
+          summary: "Notes, compresseur et tests",
+          tabKey: "Clé API",
+          tabPanel: "Guide du panneau",
+          closeLabel: "Fermer",
+          keyHtml:
+            "<p><strong>Pourquoi est-ce nécessaire ?</strong> tokengate n’a pas de backend : votre navigateur se connecte directement à Gemini. La clé reste sur votre appareil (en mémoire ou enregistrée si vous cochez « Mémoriser ») et n’est envoyée qu’à l’API.</p>" +
+            '<ol><li>Ouvrez <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> et connectez-vous.</li>' +
+            "<li>Cliquez sur « Create API key ».</li>" +
+            "<li>Copiez la clé et collez-la dans le champ du Studio ci-dessus.</li></ol>",
+          panelHtml:
+            "<p><strong>Journal :</strong> notez chaque décision en 3 lignes (problème, changement, test).</p>" +
+            "<p><strong>Traducteur/compression :</strong> collez une erreur ou un log ; s’il est long, il est compressé.</p>" +
+            "<p><strong>QA :</strong> vérifiez dans le navigateur que le Studio fonctionne (vert/rouge).</p>"
+        },
+        de: {
+          langLabel: "Sprache",
+          apiBtn: "API-Key?",
+          panelBtn: "Panel-Leitfaden",
+          summary: "Notizen, Kompressor & Tests",
+          tabKey: "API-Key",
+          tabPanel: "Panel-Leitfaden",
+          closeLabel: "Schließen",
+          keyHtml:
+            "<p><strong>Warum nötig?</strong> tokengate hat kein Backend: Dein Browser verbindet sich direkt mit Gemini. Der Schlüssel bleibt auf deinem Gerät (im Speicher oder im Browser bei „Merken“) und geht nur an die API.</p>" +
+            '<ol><li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> und melde dich an.</li>' +
+            "<li>Klicke auf „Create API key“.</li>" +
+            "<li>Kopiere den Schlüssel und füge ihn oben im Studio ein.</li></ol>",
+          panelHtml:
+            "<p><strong>Tagebuch:</strong> halte jede Entscheidung in 3 Zeilen fest (Problem, Änderung, Test).</p>" +
+            "<p><strong>Übersetzer/Kompression:</strong> Fehler oder Log einfügen; lange Logs werden komprimiert.</p>" +
+            "<p><strong>QA:</strong> prüfe im Browser, ob das Studio läuft (grün/rot).</p>"
+        },
+        ja: {
+          langLabel: "言語",
+          apiBtn: "APIキーとは？",
+          panelBtn: "パネルガイド",
+          summary: "メモ・圧縮・テスト",
+          tabKey: "APIキー",
+          tabPanel: "パネルガイド",
+          closeLabel: "閉じる",
+          keyHtml:
+            "<p><strong>なぜ必要？</strong> tokengateにはバックエンドがなく、ブラウザからGeminiへ直接接続します。キーは端末内（メモリ、または「記憶する」選択時はブラウザ内）に保持され、APIにのみ送信されます。</p>" +
+            '<ol><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> にアクセスしてログインします。</li>' +
+            "<li>「Create API key」を押します。</li>" +
+            "<li>キーをコピーして上部のStudio欄に貼り付けます。</li></ol>",
+          panelHtml:
+            "<p><strong>日誌：</strong>判断を3行（課題・変更・確認方法）で記録します。</p>" +
+            "<p><strong>翻訳/圧縮：</strong>エラーやログを貼り付けると、長い場合は圧縮されます。</p>" +
+            "<p><strong>QA：</strong>ブラウザでStudioの動作（緑/赤）を確認します。</p>"
+        },
+        zh: {
+          langLabel: "语言",
+          apiBtn: "API 密钥？",
+          panelBtn: "面板指南",
+          summary: "笔记、压缩与测试",
+          tabKey: "API 密钥",
+          tabPanel: "面板指南",
+          closeLabel: "关闭",
+          keyHtml:
+            "<p><strong>为什么需要？</strong> tokengate 没有后端，浏览器会直接连接 Gemini。密钥保留在你的设备上（内存中，或勾选“记住”后保存在浏览器中），仅发送至 API。</p>" +
+            '<ol><li>打开 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 并登录。</li>' +
+            "<li>点击 “Create API key”。</li>" +
+            "<li>复制密钥并粘贴到上方 Studio 的输入框中。</li></ol>",
+          panelHtml:
+            "<p><strong>日志：</strong>用 3 行记录每次决策（问题、改动、验证方式）。</p>" +
+            "<p><strong>翻译/压缩：</strong>粘贴错误或日志；过长时会自动压缩。</p>" +
+            "<p><strong>QA：</strong>在浏览器中确认 Studio 状态正常（绿/红）。</p>"
+        },
+        ar: {
+          langLabel: "اللغة",
+          apiBtn: "مفتاح API؟",
+          panelBtn: "دليل اللوحة",
+          summary: "الملاحظات والضغط والاختبارات",
+          tabKey: "مفتاح API",
+          tabPanel: "دليل اللوحة",
+          closeLabel: "إغلاق",
+          keyHtml:
+            "<p><strong>لماذا هو مطلوب؟</strong> لا يحتوي tokengate على خادم خلفي: يتصل متصفحك مباشرةً بـ Gemini. يبقى المفتاح على جهازك (في الذاكرة، أو محفوظًا في المتصفح إذا حددت «تذكر») ويُرسل إلى API فقط.</p>" +
+            '<ol><li>افتح <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> وسجّل الدخول.</li>' +
+            "<li>اضغط على «Create API key».</li>" +
+            "<li>انسخ المفتاح والصقه في حقل Studio أعلاه.</li></ol>",
+          panelHtml:
+            "<p><strong>اليوميات:</strong> سجّل كل قرار في 3 أسطر (المشكلة، التغيير، وطريقة الاختبار).</p>" +
+            "<p><strong>المترجم/الضغط:</strong> الصق خطأً أو سجلًا؛ إذا كان طويلًا فسيتم ضغطه.</p>" +
+            "<p><strong>QA:</strong> تحقّق في المتصفح من أن Studio يعمل (أخضر/أحمر).</p>"
+        }
+      };
+
+      function detectLang() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (SUPPORTED.includes(saved)) return saved;
+        } catch (_) {}
+        const candidates = Array.isArray(navigator.languages) && navigator.languages.length
+          ? navigator.languages
+          : [navigator.language || "es"];
+        for (const entry of candidates) {
+          const base = String(entry || "").toLowerCase().split("-")[0];
+          if (SUPPORTED.includes(base)) return base;
+        }
+        return "es";
+      }
+
+      function applyLang(lang) {
+        const code = SUPPORTED.includes(lang) ? lang : "es";
+        const t = I18N[code];
+        document.documentElement.lang = code;
+        document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
+
+        const langSummary = document.getElementById("tg-lang-summary");
+        const apiOpen = document.querySelector('[data-tg-open="key"]');
+        const panelOpen = document.querySelector('[data-tg-open="panel"]');
+        const summary = document.querySelector("#tb-panel > summary");
+        const tabKey = document.querySelector('[data-tg-tab="key"]');
+        const tabPanel = document.querySelector('[data-tg-tab="panel"]');
+        const paneKey = document.querySelector('[data-tg-pane="key"]');
+        const panePanel = document.querySelector('[data-tg-pane="panel"]');
+        const closeBtn = document.getElementById("tg-close");
+
+        if (langSummary) langSummary.textContent = `${t.langLabel} (${code.toUpperCase()})`;
+        if (apiOpen) apiOpen.textContent = t.apiBtn;
+        if (panelOpen) panelOpen.textContent = t.panelBtn;
+        if (summary) summary.textContent = t.summary;
+        if (tabKey) tabKey.textContent = t.tabKey;
+        if (tabPanel) tabPanel.textContent = t.tabPanel;
+        if (paneKey) paneKey.innerHTML = t.keyHtml;
+        if (panePanel) panePanel.innerHTML = t.panelHtml;
+        if (closeBtn) closeBtn.setAttribute("aria-label", t.closeLabel);
+
+        document.querySelectorAll(".tg-lang-btn").forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.lang === code));
+        });
+      }
+
+      const modal = document.getElementById("tg-modal");
+      const card = modal && modal.querySelector(".tg-card");
+      const tabs = modal && modal.querySelector(".tg-tabs");
+
+      if (card && tabs && !document.getElementById("tg-lang-details")) {
+        const details = document.createElement("details");
+        details.id = "tg-lang-details";
+
+        const sum = document.createElement("summary");
+        sum.id = "tg-lang-summary";
+
+        const list = document.createElement("div");
+        list.className = "tg-lang-list";
+
+        OPTIONS.forEach(([val, label]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tg-lang-btn";
+          btn.dataset.lang = val;
+          btn.textContent = label;
+          btn.addEventListener("click", () => {
+            try { localStorage.setItem(STORAGE_KEY, val); } catch (_) {}
+            applyLang(val);
+            details.open = false;
+          });
+          list.appendChild(btn);
+        });
+
+        details.append(sum, list);
+        card.insertBefore(details, tabs);
+      }
+
+      applyLang(detectLang());
+    })();
   </script>
 </body>
 </html>
-
