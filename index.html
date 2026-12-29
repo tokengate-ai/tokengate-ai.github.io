@@ -403,6 +403,8 @@
       font-size: 0.82rem;
       color: #cbd5e1;
     }
+    .tg-summary-note.warn { border-color: #f59e0b; color: #fde68a; }
+    .tg-summary-note .warn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     [dir="rtl"] .tg-card { text-align: right; }
     [dir="rtl"] #tg-close { right: auto; left: 12px; }
     [dir="rtl"] .tg-tabs { margin-right: 0; margin-left: 44px; }
@@ -536,6 +538,13 @@
             <input id="max-tokens-input" type="number" min="64" max="32768" step="64" value="2048" />
           </label>
         </div>
+        <div id="endpoint-warning" class="tg-summary-note warn" role="status" hidden>
+          <span id="endpoint-warning-text"></span>
+          <div class="warn-actions">
+            <button id="endpoint-ack-btn" type="button">Confirmar endpoint personalizado</button>
+            <button id="endpoint-reset-btn" type="button">Volver al endpoint oficial</button>
+          </div>
+        </div>
 
         <div class="prompt-row">
           <label>Preset de rol
@@ -558,6 +567,7 @@
           <label><input id="auto-summary-toggle" type="checkbox" checked /> Resumir hilos largos automáticamente</label>
           <label><input id="save-chats-toggle" type="checkbox" /> Guardar mis chats y ajustes en este navegador</label>
           <label><input id="remember-key-toggle" type="checkbox" /> Recordar mi API key solo en este PC</label>
+          <label><input id="allow-remote-media-toggle" type="checkbox" /> Permitir imágenes de hosts externos en chats importados</label>
         </div>
 
         <div class="telemetry">
@@ -635,6 +645,9 @@
   <script>
     const STORE_DATA = "tokengate_byok_store_v3";
     const STORE_KEY = "tokengate_byok_key_v1";
+    const TG_CUSTOM_ACK_KEY = "tokengate_byok_custom_endpoint_v1";
+    const REMOTE_MEDIA_KEY = "tokengate_byok_remote_media_v1";
+    const TG_KEYS_CHANNEL = "tokengate_byok_keys";
     const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
     const MAX_TEXT_CHARS = 60000;
     const MAX_BINARY_BYTES = 15 * 1024 * 1024;
@@ -642,7 +655,20 @@
     const SUMMARY_KEEP_RECENT = 6;
     const CRITICAL_RE = /\b(ERROR|PANIC|FATAL|Exception)\b/;
     const TEXT_EXT_RE = /\.(txt|md|log|json|csv|xml|ya?ml|py|js|ts|rs|html|css|sh|toml|ini|sql)$/i;
-    const SAFE_IMAGE_DATA_RE = /^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/;
+    // Solo raster; bloquea data:image/svg+xml y cualquier otro tipo de data URI.
+    const SAFE_IMAGE_DATA_RE = /^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=]+$/i;
+    const REMOTE_MEDIA_HOSTS = new Set([
+      "generativelanguage.googleapis.com",
+      "lh3.googleusercontent.com",
+      "storage.googleapis.com"
+    ]);
+    const ENDPOINT_ALLOWED_HOSTS = {
+      gemini: ["generativelanguage.googleapis.com"],
+      venice: ["api.venice.ai"],
+      openai: ["localhost", "127.0.0.1"],
+      image: ["api.openai.com"],
+      video: []
+    };
 
     const WELCOME_PHRASES = [
       { title: "Buenas, ¿qué nos depara hoy?", sub: "Escribe un prompt, pega un log o adjunta un archivo para empezar." },
@@ -652,9 +678,10 @@
 
     const TG_SECRET_PATTERNS = [
       /AIza[0-9A-Za-z\-_]{20,}/g,
-      /([?&](?:key|api_key|apikey|token|access_token)=)[^&\s"'#]+/gi,
+      /sk-[A-Za-z0-9_-]{16,}/g,
+      /([?&](?:key|api_key|apikey|token|access_token|x-goog-api-key)=)[^&\s"'#]+/gi,
       /(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi,
-      /((?:x-goog-api-key|api[-_]?key|secret)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,
+      /((?:x-goog-api-key|api[-_]?key|secret)["']?\s*[:=]\s*["']?)[^"'\s,}&]+/gi,
     ];
 
     function redactSecrets(input) {
@@ -707,7 +734,86 @@
       return { ok: true, value: parsed.toString().replace(/\/+$/, "") };
     }
 
-    window.TG_SEC = { redactSecrets, sanitizeExportValue, validateBaseUrl };
+    function endpointAcks() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(TG_CUSTOM_ACK_KEY) || "[]");
+        return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : []);
+      } catch (_) { return new Set(); }
+    }
+
+    function saveEndpointAcks(acks) {
+      try { localStorage.setItem(TG_CUSTOM_ACK_KEY, JSON.stringify([...acks].slice(-20))); return true; }
+      catch (_) { return false; }
+    }
+
+    function checkEndpoint(provider, rawUrl) {
+      const prov = providerProfiles[provider] || PROVIDER_DEFAULTS[provider];
+      const allowHttpLocal = provider === "openai";
+      const baseCheck = validateBaseUrl(rawUrl || prov?.baseUrl || "", { allowHttpLocal });
+      if (!baseCheck.ok) return { ...baseCheck, custom: false };
+      let parsed;
+      try { parsed = new URL(baseCheck.value); } catch (_) { return { ok: false, error: "Base URL no válida.", custom: false }; }
+      const host = parsed.hostname.toLowerCase();
+      if ((ENDPOINT_ALLOWED_HOSTS[provider] || []).includes(host)) {
+        return { ok: true, value: baseCheck.value, custom: false, host, origin: parsed.origin };
+      }
+      const acked = endpointAcks().has(parsed.origin);
+      return {
+        ok: acked,
+        custom: true,
+        host,
+        origin: parsed.origin,
+        value: baseCheck.value,
+        error: acked ? "" : `Endpoint personalizado (${host}) sin confirmar: confirma en Ajustes BYOK antes de enviar tu clave.`
+      };
+    }
+
+    function updateEndpointWarning() {
+      const box = el("endpoint-warning");
+      if (!box) return;
+      const provider = providerSelect.value;
+      const check = checkEndpoint(provider, baseUrlInput.value);
+      const ackBtn = el("endpoint-ack-btn");
+      if (!check.custom && check.ok) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      if (!check.ok && !check.custom) {
+        el("endpoint-warning-text").textContent = `Base URL no válida: ${check.error}`;
+        ackBtn.hidden = true;
+        return;
+      }
+      el("endpoint-warning-text").textContent = check.ok
+        ? `Endpoint personalizado confirmado (${check.host}): tu clave se enviará únicamente a ese servidor.`
+        : `Aviso: Base URL personalizada (${check.host}). Tu clave NO se enviará hasta que confirmes que confías en este endpoint.`;
+      ackBtn.hidden = Boolean(check.ok);
+    }
+
+    function remoteMediaAllowed() {
+      try { return localStorage.getItem(REMOTE_MEDIA_KEY) === "1"; } catch (_) { return false; }
+    }
+
+    function isSafeRemoteMedia(src) {
+      if (typeof src !== "string") return false;
+      let u;
+      try { u = new URL(src.trim()); } catch (_) { return false; }
+      if (u.protocol !== "https:" || u.username || u.password) return false;
+      return REMOTE_MEDIA_HOSTS.has(u.hostname.toLowerCase()) || remoteMediaAllowed();
+    }
+
+    function isSafeImageSrc(src) {
+      if (typeof src !== "string") return false;
+      const trimmed = src.trim();
+      if (/svg/i.test(trimmed)) return false;
+      return SAFE_IMAGE_DATA_RE.test(trimmed) || isSafeRemoteMedia(trimmed);
+    }
+
+    window.TG_SEC = {
+      redactSecrets, sanitizeExportValue, validateBaseUrl, checkEndpoint,
+      isSafeImageSrc, isSafeRemoteMedia, renderMarkdown, sanitizeImportedThread,
+      getSafeStorePayload, keySnapshot, restoreKeySnapshot, forgetKeys, hasAnyKey
+    };
 
     const PROVIDER_DEFAULTS = {
       gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: DEFAULT_GEMINI_MODEL },
@@ -767,13 +873,6 @@
 
     function normalizeRole(role) {
       return role === "assistant" ? "assistant" : "user";
-    }
-
-    function isSafeImageSrc(src) {
-      if (typeof src !== "string") return false;
-      const trimmed = src.trim();
-      if (/^https:\/\//i.test(trimmed)) return true;
-      return SAFE_IMAGE_DATA_RE.test(trimmed);
     }
 
     function escapeHtml(str) {
@@ -845,6 +944,7 @@
         : "Sin clave";
       syncQuickSelect(provider, prof.model || "");
       syncModelBadge();
+      updateEndpointWarning();
     }
 
     function syncInputsToProvider() {
@@ -1079,7 +1179,7 @@
             div.appendChild(img);
           }
         }
-        if (m.videoUrl && /^https:\/\//i.test(m.videoUrl)) {
+        if (m.videoUrl && isSafeRemoteMedia(m.videoUrl)) {
           const vid = document.createElement("video");
           vid.src = m.videoUrl;
           vid.controls = true;
@@ -1101,25 +1201,29 @@
       stream.scrollTop = stream.scrollHeight;
     }
 
+    function getSafeStorePayload() {
+      const safeProfiles = {};
+      for (const [k, v] of Object.entries(providerProfiles)) {
+        safeProfiles[k] = { baseUrl: v.baseUrl, model: v.model };
+      }
+      return {
+        provider: providerSelect.value,
+        profiles: safeProfiles,
+        temperature: tempInput.value,
+        maxTokens: maxTokensInput.value,
+        preset: presetSelect.value,
+        systemPrompt: redactSecrets(systemPromptInput.value),
+        stream: streamToggle.checked,
+        compress: compressToggle.checked,
+        autoSummary: autoSummaryToggle.checked,
+        state: sanitizeExportValue(state)
+      };
+    }
+
     function saveLocal() {
       syncInputsToProvider();
       if (saveChatsToggle.checked) {
-        const safeProfiles = {};
-        for (const [k, v] of Object.entries(providerProfiles)) {
-          safeProfiles[k] = { baseUrl: v.baseUrl, model: v.model };
-        }
-        localStorage.setItem(STORE_DATA, JSON.stringify({
-          provider: providerSelect.value,
-          profiles: safeProfiles,
-          temperature: tempInput.value,
-          maxTokens: maxTokensInput.value,
-          preset: presetSelect.value,
-          systemPrompt: systemPromptInput.value,
-          stream: streamToggle.checked,
-          compress: compressToggle.checked,
-          autoSummary: autoSummaryToggle.checked,
-          state
-        }));
+        localStorage.setItem(STORE_DATA, JSON.stringify(getSafeStorePayload()));
       } else {
         localStorage.removeItem(STORE_DATA);
       }
@@ -1165,8 +1269,8 @@
             state = {
               activeId: parsedData.state.activeId || parsedData.state.threads[0].id,
               threads: parsedData.state.threads.map((t) => ({
-                summary: "",
                 ...t,
+                summary: redactSecrets(String(t?.summary || "")).slice(0, 600),
                 messages: Array.isArray(t.messages)
                   ? t.messages.map((m) => ({
                       ...m,
@@ -1193,8 +1297,12 @@
         }
         const rawProvider = parsedData?.provider === "qwen" ? "venice" : (parsedData?.provider || "gemini");
         loadProviderIntoInputs(providerProfiles[rawProvider] ? rawProvider : "gemini");
+        const remoteToggle = el("allow-remote-media-toggle");
+        if (remoteToggle) remoteToggle.checked = remoteMediaAllowed();
+        updateEndpointWarning();
       } catch (_) {
         loadProviderIntoInputs("gemini");
+        updateEndpointWarning();
       }
     }
 
@@ -1202,7 +1310,7 @@
       const prof = providerProfiles.gemini;
       const model = normalizeGeminiModel(prof.model);
       const apiKey = prof.apiKey.trim();
-      const baseCheck = validateBaseUrl(prof.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl, { allowHttpLocal: false });
+      const baseCheck = checkEndpoint("gemini", prof.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl);
       if (!baseCheck.ok) throw new Error(baseCheck.error);
       const base = baseCheck.value;
       const contents = messages.map((m) => ({
@@ -1217,11 +1325,11 @@
           maxOutputTokens: Number(maxTokensInput.value) || 2048
         }
       };
-      const endpoint = streamToggle.checked ? "streamGenerateContent?alt=sse&" : "generateContent?";
-      const url = `${base}/models/${encodeURIComponent(model)}:${endpoint}key=${encodeURIComponent(apiKey)}`;
+      const endpoint = streamToggle.checked ? "streamGenerateContent?alt=sse" : "generateContent";
+      const url = `${base}/models/${encodeURIComponent(model)}:${endpoint}`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify(body)
       });
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
@@ -1257,7 +1365,7 @@
 
     async function sendOpenAICompatible(providerKey, messages, onDelta) {
       const prof = providerProfiles[providerKey];
-      const baseCheck = validateBaseUrl(prof.baseUrl || PROVIDER_DEFAULTS[providerKey].baseUrl, { allowHttpLocal: true });
+      const baseCheck = checkEndpoint(providerKey, prof.baseUrl || PROVIDER_DEFAULTS[providerKey].baseUrl);
       if (!baseCheck.ok) throw new Error(baseCheck.error);
       const base = baseCheck.value;
       const headers = { "Content-Type": "application/json" };
@@ -1314,7 +1422,7 @@
 
     async function sendImageRequest(prompt) {
       const prof = providerProfiles.image;
-      const baseCheck = validateBaseUrl(prof.baseUrl, { allowHttpLocal: false });
+      const baseCheck = checkEndpoint("image", prof.baseUrl);
       if (!baseCheck.ok) throw new Error(baseCheck.error);
       const headers = { "Content-Type": "application/json" };
       if (prof.apiKey.trim()) headers.Authorization = `Bearer ${prof.apiKey.trim()}`;
@@ -1428,7 +1536,7 @@
 
       if (autoSummaryToggle.checked && thread.messages.length >= SUMMARY_TRIGGER_MESSAGES) {
         const older = thread.messages.slice(0, -SUMMARY_KEEP_RECENT);
-        thread.summary = `${thread.summary ? thread.summary + " | " : ""}${older.slice(-3).map((m) => `${m.role}: ${(m.content || "").slice(0, 80)}`).join(" / ")}`.slice(0, 600);
+        thread.summary = redactSecrets(`${thread.summary ? thread.summary + " | " : ""}${older.slice(-3).map((m) => `${m.role}: ${(m.content || "").slice(0, 80)}`).join(" / ")}`).slice(0, 600);
         thread.messages = thread.messages.slice(-SUMMARY_KEEP_RECENT);
       }
 
@@ -1464,8 +1572,33 @@
     [baseUrlInput, modelInput, apiKeyInput].forEach((input) => {
       input.addEventListener("input", () => {
         syncInputsToProvider();
+        updateEndpointWarning();
         saveLocal();
       });
+    });
+
+    el("endpoint-ack-btn").addEventListener("click", () => {
+      const check = checkEndpoint(providerSelect.value, baseUrlInput.value);
+      if (!check.custom || !check.origin) return;
+      const acks = endpointAcks();
+      acks.add(check.origin);
+      saveEndpointAcks(acks);
+      updateEndpointWarning();
+      saveLocal();
+    });
+
+    el("endpoint-reset-btn").addEventListener("click", () => {
+      const def = PROVIDER_DEFAULTS[providerSelect.value] || PROVIDER_DEFAULTS.gemini;
+      baseUrlInput.value = def.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl;
+      syncInputsToProvider();
+      updateEndpointWarning();
+      saveLocal();
+    });
+
+    el("allow-remote-media-toggle").addEventListener("change", () => {
+      const on = el("allow-remote-media-toggle").checked;
+      try { localStorage.setItem(REMOTE_MEDIA_KEY, on ? "1" : "0"); } catch (_) {}
+      renderChat();
     });
 
     presetSelect.addEventListener("change", () => {
@@ -1478,13 +1611,77 @@
     [tempInput, maxTokensInput, systemPromptInput, streamToggle, compressToggle, autoSummaryToggle, saveChatsToggle, rememberKeyToggle]
       .forEach((ctrl) => ctrl.addEventListener("change", saveLocal));
 
-    el("forget-key-btn").addEventListener("click", () => {
+    function hasAnyKey() {
+      return Object.values(providerProfiles).some((p) => Boolean(p && p.apiKey));
+    }
+
+    function keySnapshot() {
+      let rawStoreKey = null;
+      try { rawStoreKey = localStorage.getItem(STORE_KEY); } catch (_) {}
+      return {
+        rawStoreKey,
+        profiles: Object.fromEntries(Object.entries(providerProfiles).map(([k, v]) => [k, v.apiKey || ""])),
+        inputValue: apiKeyInput.value,
+        remember: rememberKeyToggle.checked
+      };
+    }
+
+    function restoreKeySnapshot(snap) {
+      if (!snap) return;
+      for (const [k, v] of Object.entries(snap.profiles || {})) {
+        if (providerProfiles[k]) providerProfiles[k].apiKey = v;
+      }
+      apiKeyInput.value = snap.inputValue || "";
+      rememberKeyToggle.checked = Boolean(snap.remember);
+      try {
+        if (snap.rawStoreKey === null) localStorage.removeItem(STORE_KEY);
+        else localStorage.setItem(STORE_KEY, snap.rawStoreKey);
+      } catch (_) {}
+      el("status-text").textContent = apiKeyInput.value
+        ? (rememberKeyToggle.checked ? "Clave recordada" : "Clave en RAM")
+        : "Sin clave";
+    }
+
+    function forgetKeys({ broadcast = true } = {}) {
       for (const k of Object.keys(providerProfiles)) providerProfiles[k].apiKey = "";
       apiKeyInput.value = "";
       rememberKeyToggle.checked = false;
-      localStorage.removeItem(STORE_KEY);
+      try { localStorage.removeItem(STORE_KEY); } catch (_) {}
       el("status-text").textContent = "Sin clave";
+      if (broadcast) {
+        try {
+          const ch = new BroadcastChannel(TG_KEYS_CHANNEL);
+          ch.postMessage({ type: "forget" });
+          ch.close();
+        } catch (_) {}
+      }
+    }
+
+    el("forget-key-btn").addEventListener("click", () => forgetKeys());
+
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORE_KEY) return;
+      if (e.newValue === null) {
+        forgetKeys({ broadcast: false });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(e.newValue);
+        for (const [k, v] of Object.entries(parsed)) {
+          if (providerProfiles[k] && typeof v === "string") providerProfiles[k].apiKey = v;
+        }
+        apiKeyInput.value = providerProfiles[providerSelect.value]?.apiKey || "";
+        rememberKeyToggle.checked = true;
+        el("status-text").textContent = "Clave recordada";
+      } catch (_) {}
     });
+
+    try {
+      const keyChannel = new BroadcastChannel(TG_KEYS_CHANNEL);
+      keyChannel.addEventListener("message", (e) => {
+        if (e.data?.type === "forget") forgetKeys({ broadcast: false });
+      });
+    } catch (_) {}
 
     el("new-chat-btn").addEventListener("click", () => {
       welcomeSeed += 1;
@@ -1534,30 +1731,34 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
+    function sanitizeImportedThread(data, filename = "importado") {
+      if (!data || !Array.isArray(data.messages)) return null;
+      const safeMessages = data.messages.slice(0, 500).map((m) => ({
+        role: normalizeRole(m?.role),
+        content: redactSecrets(String(m?.content || "")).slice(0, MAX_TEXT_CHARS),
+        meta: redactSecrets(String(m?.meta || "")).slice(0, 120),
+        images: Array.isArray(m?.images) ? m.images.filter(isSafeImageSrc).slice(0, 8) : [],
+        files: Array.isArray(m?.files)
+          ? m.files.map((f) => ({ name: redactSecrets(String(f?.name || "archivo")).slice(0, 120) }))
+          : []
+      }));
+      return {
+        id: `imp_${Date.now()}`,
+        title: redactSecrets(String(data.title || filename)).slice(0, 80),
+        summary: redactSecrets(String(data.summary || "")).slice(0, 600),
+        messages: safeMessages
+      };
+    }
+
     el("import-btn").addEventListener("click", () => el("import-file-input").click());
     el("import-file-input").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const data = JSON.parse(await file.text());
-        if (Array.isArray(data.messages)) {
-          const safeMessages = data.messages.slice(0, 500).map((m) => ({
-            role: normalizeRole(m?.role),
-            content: redactSecrets(String(m?.content || "")).slice(0, MAX_TEXT_CHARS),
-            meta: redactSecrets(String(m?.meta || "")).slice(0, 120),
-            images: Array.isArray(m?.images) ? m.images.filter(isSafeImageSrc).slice(0, 8) : [],
-            files: Array.isArray(m?.files)
-              ? m.files.map((f) => ({ name: redactSecrets(String(f?.name || "archivo")).slice(0, 120) }))
-              : []
-          }));
-          const id = `imp_${Date.now()}`;
-          state.threads.unshift({
-            id,
-            title: redactSecrets(String(data.title || file.name)).slice(0, 80),
-            summary: redactSecrets(String(data.summary || "")).slice(0, 600),
-            messages: safeMessages
-          });
-          state.activeId = id;
+        const imported = sanitizeImportedThread(JSON.parse(await file.text()), file.name);
+        if (imported) {
+          state.threads.unshift(imported);
+          state.activeId = imported.id;
           renderSidebar();
           renderChat();
           saveLocal();
@@ -1671,7 +1872,16 @@
       const sec = window.TG_SEC || {
         redactSecrets: (s) => String(s ?? ""),
         sanitizeExportValue: (v) => v,
-        validateBaseUrl: () => ({ ok: true, value: "" })
+        validateBaseUrl: () => ({ ok: true, value: "" }),
+        checkEndpoint: () => ({ ok: true, custom: false }),
+        isSafeImageSrc: () => false,
+        renderMarkdown: () => "",
+        sanitizeImportedThread: () => null,
+        getSafeStorePayload: () => ({}),
+        keySnapshot: () => null,
+        restoreKeySnapshot: () => {},
+        forgetKeys: () => {},
+        hasAnyKey: () => false
       };
 
       const TB_REGLAS = [
@@ -2001,22 +2211,23 @@
 
       function tgSecurityAuditCheck() {
         const sample = {
-          title: "test",
-          messages: [{ role: "user", content: "Bearer secret_token AIzaSyFakeKey12345678901234567890" }]
+          headers: { Authorization: "Bearer secret_token", "x-goog-api-key": "AIzaSyFakeKey12345678901234567890" },
+          url: "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?x-goog-api-key=AIzaSyFakeUrl12345678901234567890",
+          messages: [{ role: "user", content: "Bearer secret_token sk-FakeSkToken1234567890 AIzaSyFakeKey12345678901234567890" }]
         };
         const exported = JSON.stringify(sec.sanitizeExportValue(sample));
-        const leakFound = exported.includes("AIzaSyFakeKey") || /Bearer\s+secret_token/i.test(exported);
-        const baseCheck = sec.validateBaseUrl(tbEl("base-url-input")?.value || "", { allowHttpLocal: true });
+        const leakFound = /AIzaSyFake|secret_token|sk-FakeSkToken|x-goog-api-key["']?\s*[:=]\s*["']?[A-Za-z0-9]/i.test(exported);
+        const baseCheck = sec.checkEndpoint(tbEl("provider-select")?.value || "gemini", tbEl("base-url-input")?.value || "");
         const ok = !leakFound && baseCheck.ok;
         return {
           ok,
           detalle: ok
-            ? `Exports redactados y Base URL válida (${baseCheck.value}).`
-            : `Revisar: leak=${leakFound}, baseUrl=${baseCheck.error || "ok"}.`
+            ? `Exports redactados (AIza/sk-/Bearer/x-goog-api-key) y endpoint válido (${baseCheck.host || "?"}).`
+            : `Revisar: leak=${leakFound}, endpoint=${baseCheck.error || "ok"}.`
         };
       }
 
-      tbEl("tb-qa-btn").addEventListener("click", () => {
+      tbEl("tb-qa-btn").addEventListener("click", async () => {
         const out = tbEl("tb-qa-out");
         try { if (typeof isBusy !== "undefined" && isBusy) { out.textContent = "Hay un streaming en curso; espera a que termine."; return; } } catch (_) {}
         const checks = [
@@ -2049,6 +2260,78 @@
               return { ok, detalle: ok ? `${lista.length} entradas validas.` : "Hay entradas incompletas." };
             } },
           { nombre: "Seguridad BYOK (exports y Base URL)", opcional: false, fn: tgSecurityAuditCheck },
+          { nombre: "XSS: Markdown y streaming SSE", opcional: false, fn: () => {
+              const payload = '<img src=x onerror=alert(1)><script>alert(2)<\/script>\n\n[x](javascript:alert(3)) **texto seguro**\n\n```html\n<script>alert(4)<\/script>\n```';
+              const html = sec.renderMarkdown(payload);
+              const ok = !/<a\b|<img\b|<script\b/i.test(html) &&
+                html.includes("&lt;img") && html.includes("<strong>texto seguro</strong>") && html.includes("&lt;script&gt;alert(4)");
+              return { ok, detalle: ok ? "HTML se escapa; sin etiquetas ni enlaces ejecutables." : "El renderizado permitio HTML o enlaces ejecutables." };
+            } },
+          { nombre: "Import JSON hostil (imagenes y secretos)", opcional: false, fn: () => {
+              const hostil = {
+                title: "AIzaSyQATitle12345678901234567890",
+                summary: "Bearer secret_token_from_import",
+                messages: [{
+                  role: "user",
+                  content: "sk-QATestToken1234567890 y x-goog-api-key: AIzaSyQAKey12345678901234567890",
+                  meta: "Bearer meta_secret_token",
+                  images: ["javascript:alert(1)", "data:text/html;base64,PHNjcmlwdD4=", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "https://evil.example/pixel.png", "data:image/png;base64,iVBORw0KGgo="],
+                  files: [{ name: "Bearer file_secret_token" }]
+                }]
+              };
+              const imported = sec.sanitizeImportedThread(hostil, "hostil.json");
+              const raw = JSON.stringify(imported);
+              const imgs = imported?.messages?.[0]?.images || [];
+              const ok = imgs.length === 1 && imgs[0].startsWith("data:image/png;base64,") &&
+                !/AIzaSyQA|sk-QATestToken|secret_token_from_import|meta_secret_token|file_secret_token/i.test(raw);
+              return { ok, detalle: ok ? "Imagenes no autorizadas descartadas y secretos redactados." : "Import permitio imagenes o secretos sin redactar." };
+            } },
+          { nombre: "URLs invalidas y allowlist de endpoint", opcional: false, fn: () => {
+              const v = sec.validateBaseUrl;
+              const c = sec.checkEndpoint;
+              const ok = !v("javascript:alert(1)").ok &&
+                !v("https://user:pass@generativelanguage.googleapis.com/v1beta").ok &&
+                !v("http://generativelanguage.googleapis.com/v1beta", { allowHttpLocal: false }).ok &&
+                !c("gemini", "https://evil.invalid/v1beta").ok &&
+                c("gemini", "https://generativelanguage.googleapis.com/v1beta").ok &&
+                !c("gemini", "https://generativelanguage.googleapis.com/v1beta").custom;
+              return { ok, detalle: ok ? "javascript:, credenciales, HTTP y host ajeno bloqueados." : "Una URL o host no autorizado paso la validacion." };
+            } },
+          { nombre: "STORE_DATA sin claves API", opcional: false, fn: () => {
+              const payloadObj = sec.getSafeStorePayload();
+              const raw = JSON.stringify(payloadObj);
+              const profilesClean = Object.values(payloadObj.profiles || {}).every((p) => !("apiKey" in p) && !("key" in p));
+              const ok = profilesClean && !/AIza[0-9A-Za-z\-_]{20,}|sk-[A-Za-z0-9_-]{16,}|Bearer\s+[A-Za-z0-9\-._~+/]+=*/i.test(raw);
+              return { ok, detalle: ok ? "Perfiles y estado guardados sin claves." : "Hay una clave o campo de clave en el estado guardado." };
+            } },
+          { nombre: "Olvidar propaga a otras pestañas", opcional: false, fn: () => {
+              const snap = sec.keySnapshot();
+              const STORE_KEY_QA = "tokengate_byok_key_v1";
+              const CHANNEL_QA = "tokengate_byok_keys";
+              const fake = JSON.stringify({ gemini: "AIzaSyQAForget12345678901234567890" });
+              let bc = null;
+              let bcOk = false;
+              try {
+                localStorage.setItem(STORE_KEY_QA, fake);
+                bc = new BroadcastChannel(CHANNEL_QA);
+                bc.addEventListener("message", (ev) => { if (ev.data && ev.data.type === "forget") bcOk = true; });
+                sec.forgetKeys();
+                const forgetOk = localStorage.getItem(STORE_KEY_QA) === null && !sec.hasAnyKey();
+                localStorage.setItem(STORE_KEY_QA, fake);
+                window.dispatchEvent(new StorageEvent("storage", { key: STORE_KEY_QA, newValue: null }));
+                const storageOk = !sec.hasAnyKey() && localStorage.getItem(STORE_KEY_QA) === null;
+                return new Promise((resolve) => setTimeout(() => {
+                  const ok = forgetOk && bcOk && storageOk;
+                  resolve({ ok, detalle: ok ? "Storage y BroadcastChannel limpian la clave en otras pestañas." : "Falto propagacion del borrado entre pestañas." });
+                  if (bc) bc.close();
+                  sec.restoreKeySnapshot(snap);
+                }, 40));
+              } catch (err) {
+                if (bc) bc.close();
+                sec.restoreKeySnapshot(snap);
+                return { ok: false, detalle: "No se pudo probar la propagacion: " + (err && err.message ? err.message : err) };
+              }
+            } },
           { nombre: "Streaming SSE disponible si esta activado", opcional: true, fn: () => {
               if (!tbEl("stream-toggle")?.checked) return { ok: true, salta: true, detalle: "Streaming desactivado (no bloquea)." };
               const ok = typeof ReadableStream !== "undefined";
@@ -2063,11 +2346,12 @@
             } }
         ];
 
-        const resultados = checks.map((c) => {
+        const resultados = [];
+        for (const c of checks) {
           let r;
-          try { r = c.fn(); } catch (e) { r = { ok: false, detalle: "Excepcion: " + (e && e.message ? e.message : e) }; }
-          return { nombre: c.nombre, estado: r.salta ? "SALTADO" : (r.ok ? "OK" : "FALLO"), detalle: r.detalle || "", opcional: c.opcional };
-        });
+          try { r = await c.fn(); } catch (e) { r = { ok: false, detalle: "Excepcion: " + sec.redactSecrets(e && e.message ? e.message : e) }; }
+          resultados.push({ nombre: c.nombre, estado: r.salta ? "SALTADO" : (r.ok ? "OK" : "FALLO"), detalle: sec.redactSecrets(r.detalle || ""), opcional: c.opcional });
+        }
         const ok = resultados.filter((r) => r.estado === "OK").length;
         const fallos = resultados.filter((r) => r.estado === "FALLO").length;
         const saltados = resultados.filter((r) => r.estado === "SALTADO").length;
@@ -2076,7 +2360,7 @@
         lineas.push("");
         lineas.push(`Total: ${resumen.total} | OK: ${ok} | FALLOS: ${fallos} | SALTADOS: ${saltados}`);
         lineas.push(fallos === 0 ? "RESULTADO FINAL: VERDE (no hay fallos bloqueantes)" : "RESULTADO FINAL: ROJO (hay fallos que revisar)");
-        out.textContent = lineas.join("\n");
+        out.textContent = sec.redactSecrets(lineas.join("\n"));
         tbGuardar(TB_KEY_QA, { fecha: tbAhora(), resumen, todo_bien: fallos === 0, resultados });
       });
 
