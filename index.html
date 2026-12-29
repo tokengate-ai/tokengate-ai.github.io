@@ -7,15 +7,14 @@
   <title>tokengate — Studio BYOK</title>
   <style>
     :root {
-      --bg: #000000;
-      --panel: #090c14;
-      --panel-2: #111626;
-      --text: #f3f6ff;
-      --muted: #9aa7c7;
-      --border: #232c47;
-      --violet: #8b5cf6;
-      --cyan: #06b6d4;
-      --pink: #ec4899;
+      --bg: #05070c;
+      --panel: #0a0f1a;
+      --panel-2: #10192b;
+      --text: #eef4ff;
+      --muted: #8ea2c4;
+      --border: #1e2d48;
+      --accent: #2563eb;
+      --accent-2: #38bdf8;
       --ok: #22c55e;
     }
     * { box-sizing: border-box; }
@@ -25,9 +24,7 @@
       margin: 0;
       font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background:
-        radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 42%),
-        radial-gradient(circle at 88% 8%, rgba(6, 182, 212, 0.14), transparent 40%),
-        radial-gradient(circle at 50% 100%, rgba(236, 72, 153, 0.10), transparent 45%),
+        radial-gradient(circle at 50% 18%, rgba(37, 99, 235, 0.14), transparent 52%),
         var(--bg);
       color: var(--text);
     }
@@ -37,7 +34,7 @@
       grid-template-columns: 268px 1fr;
     }
     aside.sidebar {
-      background: rgba(9, 12, 20, 0.94);
+      background: rgba(10, 15, 26, 0.96);
       border-right: 1px solid var(--border);
       padding: 12px;
       display: flex;
@@ -74,25 +71,25 @@
       text-overflow: ellipsis;
     }
     .thread-item.active {
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.22), rgba(6, 182, 212, 0.16));
-      border-color: rgba(139, 92, 246, 0.55);
+      background: rgba(37, 99, 235, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
       color: var(--text);
     }
 
     .main-col {
       height: 100%;
       display: grid;
-      grid-template-rows: auto auto 1fr auto;
+      grid-template-rows: auto 1fr auto;
       min-width: 0;
     }
     header {
       border-bottom: 1px solid var(--border);
-      background: rgba(9, 12, 20, 0.88);
+      background: rgba(10, 15, 26, 0.9);
       backdrop-filter: blur(10px);
       padding: 10px 16px;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
       align-items: center;
       justify-content: space-between;
     }
@@ -100,17 +97,21 @@
     .brand h1 {
       margin: 0;
       font-size: 1.05rem;
-      background: linear-gradient(90deg, #a78bfa, #22d3ee, #f472b6);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: #93c5fd;
     }
     .badge {
       font-size: 0.72rem;
       padding: 2px 9px;
       border-radius: 999px;
-      border: 1px solid rgba(34, 211, 238, 0.4);
-      color: #67e8f9;
-      background: rgba(6, 182, 212, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent-2);
+      background: rgba(37, 99, 235, 0.14);
+    }
+    .header-mid {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
     .key-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     select, input, button, textarea {
@@ -122,11 +123,11 @@
       padding: 6px 10px;
     }
     button { cursor: pointer; font-weight: 600; transition: border-color 0.15s, transform 0.1s; }
-    button:hover { border-color: var(--cyan); }
+    button:hover { border-color: var(--accent-2); }
     button:active { transform: scale(0.98); }
     button.primary {
-      background: linear-gradient(90deg, var(--violet), var(--pink));
-      border: none;
+      background: var(--accent);
+      border: 1px solid #3b82f6;
       color: #fff;
       white-space: nowrap;
     }
@@ -136,20 +137,9 @@
     #quick-model-select option:disabled,
     #quick-model-select optgroup:disabled {
       color: #8b949e;
-      background-color: #1f242c;
+      background-color: #151c28;
     }
 
-    details.settings {
-      background: rgba(9, 12, 20, 0.94);
-      border-bottom: 1px solid var(--border);
-      padding: 8px 16px;
-    }
-    details.settings summary {
-      cursor: pointer;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: #c4b5fd;
-    }
     .grid {
       margin-top: 10px;
       display: grid;
@@ -160,12 +150,12 @@
     .prompt-row {
       margin-top: 10px;
       display: grid;
-      grid-template-columns: 220px 1fr;
+      grid-template-columns: 200px 1fr;
       gap: 10px;
       align-items: start;
     }
     @media (max-width: 760px) { .prompt-row { grid-template-columns: 1fr; } }
-    .checks { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; align-items: center; }
+    .checks { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; align-items: center; }
     .checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 0.8rem; }
     .telemetry {
       margin-top: 10px;
@@ -198,30 +188,53 @@
       width: 100%;
       margin: 0 auto;
     }
+    .welcome-hero {
+      flex: 1;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 10px;
+      padding: 24px;
+    }
+    .welcome-hero h2 {
+      margin: 0;
+      font-size: clamp(1.5rem, 3.2vw, 2.35rem);
+      font-weight: 500;
+      color: #dbeafe;
+      letter-spacing: -0.02em;
+    }
+    .welcome-hero p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
     .summary-banner {
-      background: rgba(139, 92, 246, 0.12);
-      border: 1px solid rgba(167, 139, 250, 0.35);
+      background: rgba(37, 99, 235, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 12px;
       padding: 10px 14px;
       font-size: 0.8rem;
-      color: #ddd6fe;
+      color: #bfdbfe;
     }
     .bubble {
       max-width: 84%;
       padding: 12px 15px;
       border-radius: 16px;
       border: 1px solid var(--border);
-      background: rgba(17, 22, 38, 0.92);
+      background: rgba(16, 25, 43, 0.92);
       line-height: 1.55;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     .bubble.user {
       align-self: flex-end;
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(6, 182, 212, 0.25));
-      border-color: rgba(167, 139, 250, 0.65);
+      background: rgba(37, 99, 235, 0.28);
+      border-color: rgba(96, 165, 250, 0.55);
       white-space: pre-wrap;
     }
-    .bubble.assistant { align-self: flex-start; border-color: rgba(34, 211, 238, 0.28); }
+    .bubble.assistant { align-self: flex-start; border-color: rgba(56, 189, 248, 0.28); }
     .bubble-head {
       display: flex;
       align-items: center;
@@ -235,7 +248,7 @@
       padding: 2px 7px;
       font-size: 0.68rem;
       border-radius: 7px;
-      background: rgba(9, 12, 20, 0.75);
+      background: rgba(10, 15, 26, 0.8);
       color: var(--muted);
     }
     .mini-btn:hover { color: #fff; }
@@ -243,12 +256,12 @@
     .md-body p:last-child { margin-bottom: 0; }
     .md-body ul, .md-body ol { margin: 4px 0 8px 20px; padding: 0; }
     .md-body code.inline-code {
-      background: rgba(0, 0, 0, 0.55);
+      background: rgba(0, 0, 0, 0.5);
       border: 1px solid var(--border);
       border-radius: 5px;
       padding: 1px 5px;
       font-size: 0.86em;
-      color: #67e8f9;
+      color: var(--accent-2);
     }
     .code-wrap {
       margin: 8px 0;
@@ -262,7 +275,7 @@
       justify-content: space-between;
       align-items: center;
       padding: 5px 10px;
-      background: #0d1322;
+      background: #0c1424;
       border-bottom: 1px solid var(--border);
       font-size: 0.7rem;
       color: var(--muted);
@@ -287,20 +300,20 @@
       font-size: 0.72rem;
       padding: 3px 8px;
       border-radius: 999px;
-      background: rgba(6, 182, 212, 0.14);
-      border: 1px solid rgba(34, 211, 238, 0.35);
-      color: #cffafe;
+      background: rgba(37, 99, 235, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
     }
 
     .composer-wrap {
       border-top: 1px solid var(--border);
-      background: rgba(9, 12, 20, 0.94);
+      background: rgba(10, 15, 26, 0.96);
       padding: 12px 16px;
     }
     .composer-wrap.dragover {
-      outline: 2px dashed var(--cyan);
+      outline: 2px dashed var(--accent-2);
       outline-offset: -6px;
-      background: rgba(6, 182, 212, 0.08);
+      background: rgba(37, 99, 235, 0.08);
     }
     .composer-inner {
       max-width: 960px;
@@ -315,7 +328,7 @@
       align-items: center;
       gap: 6px;
       background: var(--panel-2);
-      border: 1px solid rgba(236, 72, 153, 0.45);
+      border: 1px solid rgba(56, 189, 248, 0.45);
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 0.75rem;
@@ -334,7 +347,7 @@
       border: 1px solid var(--border);
       color: #cbd5e1;
     }
-    .icon-btn:hover { border-color: var(--cyan); color: #fff; }
+    .icon-btn:hover { border-color: var(--accent-2); color: #fff; }
     .composer textarea {
       flex: 1;
       min-height: 48px;
@@ -350,6 +363,49 @@
       flex-wrap: wrap;
     }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--ok); }
+
+    /* Modal / pestaña con fondo borroso */
+    #tg-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(2, 6, 15, 0.68);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+    .tg-card {
+      position: relative;
+      width: min(760px, 100%);
+      max-height: 90vh;
+      overflow: auto;
+      padding: 20px;
+      background: rgba(10, 15, 26, 0.96);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      line-height: 1.5;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    #tg-close { position: absolute; top: 12px; right: 12px; }
+    .tg-tabs { display: flex; gap: 8px; margin-right: 44px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tg-tabs [aria-selected="true"] { border-color: var(--accent-2); background: rgba(37, 99, 235, 0.22); }
+    .tg-card a { color: var(--accent-2); }
+    .tg-summary-note {
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(16, 25, 43, 0.7);
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    [dir="rtl"] .tg-card { text-align: right; }
+    [dir="rtl"] #tg-close { right: auto; left: 12px; }
+    [dir="rtl"] .tg-tabs { margin-right: 0; margin-left: 44px; }
   </style>
 </head>
 <body>
@@ -385,16 +441,77 @@
           <span class="muted"><span class="dot"></span><span id="model-mini">gemini-3.5-flash-lite</span></span>
         </div>
 
+        <div class="header-mid">
+          <select id="tg-lang-select" aria-label="Idioma">
+            <option value="es">Español</option>
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+            <option value="de">Deutsch</option>
+            <option value="ja">日本語</option>
+            <option value="zh">中文</option>
+            <option value="ar">العربية</option>
+          </select>
+          <button type="button" data-tg-open="settings" aria-haspopup="dialog">Ajustes BYOK</button>
+          <button type="button" data-tg-open="panel" aria-haspopup="dialog">Notas y QA</button>
+        </div>
+
         <div class="key-bar">
-          <input id="api-key-input" type="password" autocomplete="off" placeholder="API key del proveedor activo..." size="24" />
+          <input id="api-key-input" type="password" autocomplete="off" placeholder="API key del proveedor activo..." size="22" />
           <button id="forget-key-btn" type="button">Olvidar</button>
           <button type="button" data-tg-open="key" aria-haspopup="dialog">¿API key?</button>
           <span id="status-text" class="muted">Sin clave</span>
         </div>
       </header>
 
-      <details class="settings">
-        <summary>Ajustes BYOK, presets, memoria y telemetría</summary>
+      <main id="chat-stream" class="chat-stream" aria-live="polite"></main>
+
+      <footer id="composer-wrap" class="composer-wrap">
+        <div class="composer-inner">
+          <div id="attachments" class="attachments"></div>
+          <div class="composer">
+            <input id="file-input" type="file" accept="image/*" multiple hidden />
+            <input id="doc-input" type="file" accept=".txt,.md,.log,.json,.csv,.xml,.yaml,.yml,.py,.js,.ts,.rs,.html,.css,.pdf" multiple hidden />
+
+            <button id="attach-btn" class="icon-btn" type="button" title="Adjuntar imagen" aria-label="Adjuntar imagen">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="M21 15l-5-5L5 21" />
+              </svg>
+            </button>
+
+            <button id="doc-btn" class="icon-btn" type="button" title="Adjuntar archivo" aria-label="Adjuntar archivo">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
+
+            <textarea id="prompt-input" placeholder="Escribe, pega capturas (Ctrl+V), arrastra archivos o adjunta... (Enter envía)"></textarea>
+            <button id="send-btn" class="primary" type="button">Enviar</button>
+          </div>
+          <div class="composer-meta">
+            <span id="counter-text" class="muted">0 chars · ~0 tokens · Límites: texto 60k chars, PDF/img 15 MB</span>
+            <span class="muted">Arrastra imágenes/archivos aquí para adjuntar</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Modal / pestaña unificada con fondo borroso -->
+  <div id="tg-modal" hidden>
+    <div class="tg-card" role="dialog" aria-modal="true" aria-label="Panel de tokengate">
+      <button id="tg-close" type="button" aria-label="Cerrar">×</button>
+      <div class="tg-tabs" role="tablist">
+        <button type="button" role="tab" data-tg-tab="settings">Ajustes BYOK</button>
+        <button type="button" role="tab" data-tg-tab="panel">Notas y QA</button>
+        <button type="button" role="tab" data-tg-tab="key">API key</button>
+      </div>
+
+      <div role="tabpanel" data-tg-pane="settings">
+        <p class="tg-summary-note">
+          <strong>Resumen:</strong> define el proveedor, modelo, límites de salida, memoria local y telemetría de tokens de la sesión.
+        </p>
         <div class="grid">
           <label>Proveedor
             <select id="provider-select">
@@ -457,12 +574,12 @@
             <div id="diff-box" class="box"></div>
           </div>
         </div>
-      </details>
+      </div>
 
-      <main id="chat-stream" class="chat-stream" aria-live="polite"></main>
-      <details class="settings" id="tb-panel">
-        <summary>Notas, compresor y pruebas</summary>
-        <div class="checks"><button type="button" data-tg-open="panel" aria-haspopup="dialog">Guía del panel</button></div>
+      <div role="tabpanel" data-tg-pane="panel" id="tb-panel">
+        <p class="tg-summary-note">
+          <strong>Resumen:</strong> <em>Diario</em> guarda decisiones en 3 líneas; <em>Traductor</em> comprime logs largos; <em>QA</em> valida almacenamiento, exports y URL en verde/rojo.
+        </p>
         <div class="grid">
           <label>Problema
             <input id="tb-problema" type="text" maxlength="600" placeholder="Que pasaba" />
@@ -487,7 +604,7 @@
 
         <div class="prompt-row">
           <label>Error o log a traducir
-            <textarea id="tb-error-input" style="min-height:96px;" placeholder="Pega aqui el error o el log (20+ lineas se comprimen)..."></textarea>
+            <textarea id="tb-error-input" style="min-height:90px;" placeholder="Pega aqui el error o el log (20+ lineas se comprimen)..."></textarea>
           </label>
         </div>
         <div class="checks">
@@ -500,38 +617,18 @@
           <button id="tb-qa-btn" type="button">Ejecutar QA del Studio (verde/rojo)</button>
         </div>
         <pre id="tb-qa-out" class="box">Sin comprobaciones todavia.</pre>
-      </details>
+      </div>
 
-      <footer id="composer-wrap" class="composer-wrap">
-        <div class="composer-inner">
-          <div id="attachments" class="attachments"></div>
-          <div class="composer">
-            <input id="file-input" type="file" accept="image/*" multiple hidden />
-            <input id="doc-input" type="file" accept=".txt,.md,.log,.json,.csv,.xml,.yaml,.yml,.py,.js,.ts,.rs,.html,.css,.pdf" multiple hidden />
-
-            <button id="attach-btn" class="icon-btn" type="button" title="Adjuntar imagen" aria-label="Adjuntar imagen">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <path d="M21 15l-5-5L5 21" />
-              </svg>
-            </button>
-
-            <button id="doc-btn" class="icon-btn" type="button" title="Adjuntar archivo" aria-label="Adjuntar archivo">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-              </svg>
-            </button>
-
-            <textarea id="prompt-input" placeholder="Escribe, pega capturas (Ctrl+V), arrastra archivos o adjunta... (Enter envía)"></textarea>
-            <button id="send-btn" class="primary" type="button">Enviar</button>
-          </div>
-          <div class="composer-meta">
-            <span id="counter-text" class="muted">0 chars · ~0 tokens · Límites: texto 60k chars, PDF/img 15 MB</span>
-            <span class="muted">Arrastra imágenes/archivos aquí para adjuntar</span>
-          </div>
-        </div>
-      </footer>
+      <div role="tabpanel" data-tg-pane="key">
+        <p class="tg-summary-note">
+          <strong>Resumen:</strong> conexión directa desde tu navegador a Gemini sin backend. En memoria se borra al cerrar; <code>localStorage</code> persiste entre recargas.
+        </p>
+        <ol>
+          <li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> e inicia sesión.</li>
+          <li>Pulsa «Create API key».</li>
+          <li>Copia la clave y pégala en el campo de arriba del Studio.</li>
+        </ol>
+      </div>
     </div>
   </div>
 
@@ -545,7 +642,72 @@
     const SUMMARY_KEEP_RECENT = 6;
     const CRITICAL_RE = /\b(ERROR|PANIC|FATAL|Exception)\b/;
     const TEXT_EXT_RE = /\.(txt|md|log|json|csv|xml|ya?ml|py|js|ts|rs|html|css|sh|toml|ini|sql)$/i;
-    const SAFE_IMAGE_DATA_RE = /^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+$/;
+    const SAFE_IMAGE_DATA_RE = /^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/;
+
+    const WELCOME_PHRASES = [
+      { title: "Buenas, ¿qué nos depara hoy?", sub: "Escribe un prompt, pega un log o adjunta un archivo para empezar." },
+      { title: "Hola, ¿algo que decir?", sub: "Modo BYOK directo desde el navegador, sin backend." },
+      { title: "Cuéntame.", sub: "Puedo ayudarte con código, depuración o resúmenes." }
+    ];
+
+    const TG_SECRET_PATTERNS = [
+      /AIza[0-9A-Za-z\-_]{20,}/g,
+      /([?&](?:key|api_key|apikey|token|access_token)=)[^&\s"'#]+/gi,
+      /(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi,
+      /((?:x-goog-api-key|api[-_]?key|secret)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,
+    ];
+
+    function redactSecrets(input) {
+      let out = String(input ?? "");
+      for (const rx of TG_SECRET_PATTERNS) {
+        out = out.replace(rx, (_, prefix) => (prefix ? `${prefix}[REDACTED]` : "[REDACTED_KEY]"));
+      }
+      return out;
+    }
+
+    function sanitizeExportValue(value, seen = new WeakSet()) {
+      if (value == null || typeof value === "boolean" || typeof value === "number") return value;
+      if (typeof value === "string") return redactSecrets(value);
+      if (Array.isArray(value)) return value.map((item) => sanitizeExportValue(item, seen));
+      if (typeof value === "object") {
+        if (seen.has(value)) return "[Circular]";
+        seen.add(value);
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+          if (/^(api[_-]?key|secret|authorization|x-goog-api-key)$/i.test(k)) {
+            out[k] = "[REDACTED]";
+          } else {
+            out[k] = sanitizeExportValue(v, seen);
+          }
+        }
+        return out;
+      }
+      return redactSecrets(String(value));
+    }
+
+    function validateBaseUrl(rawUrl, { allowHttpLocal = true } = {}) {
+      const trimmed = String(rawUrl ?? "").trim();
+      if (!trimmed) return { ok: false, error: "Base URL vacía." };
+      let parsed;
+      try {
+        parsed = new URL(trimmed);
+      } catch {
+        return { ok: false, error: "Base URL no válida." };
+      }
+      if (parsed.username || parsed.password) {
+        return { ok: false, error: "Base URL con credenciales no permitida." };
+      }
+      const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+      const allowed = parsed.protocol === "https:" || (allowHttpLocal && parsed.protocol === "http:" && isLocal);
+      if (!allowed) {
+        return { ok: false, error: "Usa HTTPS (o http://localhost en local)." };
+      }
+      parsed.search = "";
+      parsed.hash = "";
+      return { ok: true, value: parsed.toString().replace(/\/+$/, "") };
+    }
+
+    window.TG_SEC = { redactSecrets, sanitizeExportValue, validateBaseUrl };
 
     const PROVIDER_DEFAULTS = {
       gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: DEFAULT_GEMINI_MODEL },
@@ -592,6 +754,7 @@
     let pendingImages = [];
     let pendingFiles = [];
     let isBusy = false;
+    let welcomeSeed = 0;
     let sessionUsage = { calls: 0, input: 0, output: 0, total: 0 };
     let state = {
       activeId: "t1",
@@ -607,7 +770,10 @@
     }
 
     function isSafeImageSrc(src) {
-      return typeof src === "string" && (SAFE_IMAGE_DATA_RE.test(src.trim()) || /^https:\/\//i.test(src.trim()));
+      if (typeof src !== "string") return false;
+      const trimmed = src.trim();
+      if (/^https:\/\//i.test(trimmed)) return true;
+      return SAFE_IMAGE_DATA_RE.test(trimmed);
     }
 
     function escapeHtml(str) {
@@ -615,7 +781,8 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function renderMarkdown(raw) {
@@ -805,6 +972,18 @@
       }
     }
 
+    function renderWelcome(stream) {
+      const phrase = WELCOME_PHRASES[welcomeSeed % WELCOME_PHRASES.length];
+      const hero = document.createElement("div");
+      hero.className = "welcome-hero";
+      const h2 = document.createElement("h2");
+      h2.textContent = phrase.title;
+      const p = document.createElement("p");
+      p.textContent = phrase.sub;
+      hero.append(h2, p);
+      stream.appendChild(hero);
+    }
+
     function renderChat() {
       const stream = el("chat-stream");
       stream.innerHTML = "";
@@ -815,6 +994,11 @@
         banner.className = "summary-banner";
         banner.textContent = `Resumen de contexto previo: ${thread.summary}`;
         stream.appendChild(banner);
+      }
+
+      if (!thread.messages.length && !thread.summary) {
+        renderWelcome(stream);
+        return;
       }
 
       thread.messages.forEach((m, idx) => {
@@ -836,7 +1020,7 @@
         copyBtn.className = "mini-btn";
         copyBtn.textContent = "Copiar";
         copyBtn.addEventListener("click", async () => {
-          await navigator.clipboard?.writeText(m.content || "");
+          await navigator.clipboard?.writeText(redactSecrets(m.content || ""));
           copyBtn.textContent = "Copiado";
           setTimeout(() => { copyBtn.textContent = "Copiar"; }, 1200);
         });
@@ -875,7 +1059,7 @@
           md.querySelectorAll(".copy-code-btn").forEach((btn) => {
             btn.addEventListener("click", async () => {
               const code = btn.closest(".code-wrap")?.querySelector("code")?.textContent || "";
-              await navigator.clipboard?.writeText(code);
+              await navigator.clipboard?.writeText(redactSecrets(code));
               btn.textContent = "Copiado";
               setTimeout(() => { btn.textContent = "Copiar"; }, 1200);
             });
@@ -1018,7 +1202,9 @@
       const prof = providerProfiles.gemini;
       const model = normalizeGeminiModel(prof.model);
       const apiKey = prof.apiKey.trim();
-      const base = (prof.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).replace(/\/+$/, "");
+      const baseCheck = validateBaseUrl(prof.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl, { allowHttpLocal: false });
+      if (!baseCheck.ok) throw new Error(baseCheck.error);
+      const base = baseCheck.value;
       const contents = messages.map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: m.content || "" }]
@@ -1071,7 +1257,9 @@
 
     async function sendOpenAICompatible(providerKey, messages, onDelta) {
       const prof = providerProfiles[providerKey];
-      const base = (prof.baseUrl || PROVIDER_DEFAULTS[providerKey].baseUrl).replace(/\/+$/, "");
+      const baseCheck = validateBaseUrl(prof.baseUrl || PROVIDER_DEFAULTS[providerKey].baseUrl, { allowHttpLocal: true });
+      if (!baseCheck.ok) throw new Error(baseCheck.error);
+      const base = baseCheck.value;
       const headers = { "Content-Type": "application/json" };
       if (prof.apiKey.trim()) headers.Authorization = `Bearer ${prof.apiKey.trim()}`;
       const payloadMessages = [
@@ -1126,9 +1314,11 @@
 
     async function sendImageRequest(prompt) {
       const prof = providerProfiles.image;
+      const baseCheck = validateBaseUrl(prof.baseUrl, { allowHttpLocal: false });
+      if (!baseCheck.ok) throw new Error(baseCheck.error);
       const headers = { "Content-Type": "application/json" };
       if (prof.apiKey.trim()) headers.Authorization = `Bearer ${prof.apiKey.trim()}`;
-      const res = await fetch(prof.baseUrl, {
+      const res = await fetch(baseCheck.value, {
         method: "POST",
         headers,
         body: JSON.stringify({ model: prof.model, prompt, n: 1 })
@@ -1191,7 +1381,7 @@
         await runAssistantTurn(thread);
         saveLocal();
       } catch (err) {
-        thread.messages.push({ role: "assistant", content: `Error: ${err.message}`, meta: "error" });
+        thread.messages.push({ role: "assistant", content: `Error: ${redactSecrets(err.message)}`, meta: "error" });
         renderChat();
       } finally {
         isBusy = false;
@@ -1251,7 +1441,7 @@
         }
         saveLocal();
       } catch (err) {
-        thread.messages.push({ role: "assistant", content: `Error: ${err.message}`, meta: "error" });
+        thread.messages.push({ role: "assistant", content: `Error: ${redactSecrets(err.message)}`, meta: "error" });
         renderChat();
       } finally {
         isBusy = false;
@@ -1297,6 +1487,7 @@
     });
 
     el("new-chat-btn").addEventListener("click", () => {
+      welcomeSeed += 1;
       const id = `t_${Date.now()}`;
       state.threads.unshift({ id, title: "Nueva conversación", summary: "", messages: [] });
       state.activeId = id;
@@ -1319,36 +1510,60 @@
     });
 
     el("export-json-btn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(activeThread(), null, 2)], { type: "application/json" });
+      const safeThread = sanitizeExportValue(activeThread());
+      const blob = new Blob([JSON.stringify(safeThread, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `${activeThread().id}.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
     el("export-md-btn").addEventListener("click", () => {
       const t = activeThread();
-      const md = t.messages.map((m) => `### ${m.role}\n\n${m.content || ""}`).join("\n\n");
-      const blob = new Blob([md], { type: "text/markdown" });
+      const md = t.messages
+        .map((m) => `### ${normalizeRole(m.role)}\n\n${redactSecrets(m.content || "")}`)
+        .join("\n\n");
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `${t.id}.md`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
     el("import-btn").addEventListener("click", () => el("import-file-input").click());
     el("import-file-input").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const data = JSON.parse(await file.text());
-      if (Array.isArray(data.messages)) {
-        const id = `imp_${Date.now()}`;
-        state.threads.unshift({ id, title: data.title || file.name, summary: data.summary || "", messages: data.messages });
-        state.activeId = id;
-        renderSidebar();
-        renderChat();
-        saveLocal();
-      }
+      try {
+        const data = JSON.parse(await file.text());
+        if (Array.isArray(data.messages)) {
+          const safeMessages = data.messages.slice(0, 500).map((m) => ({
+            role: normalizeRole(m?.role),
+            content: redactSecrets(String(m?.content || "")).slice(0, MAX_TEXT_CHARS),
+            meta: redactSecrets(String(m?.meta || "")).slice(0, 120),
+            images: Array.isArray(m?.images) ? m.images.filter(isSafeImageSrc).slice(0, 8) : [],
+            files: Array.isArray(m?.files)
+              ? m.files.map((f) => ({ name: redactSecrets(String(f?.name || "archivo")).slice(0, 120) }))
+              : []
+          }));
+          const id = `imp_${Date.now()}`;
+          state.threads.unshift({
+            id,
+            title: redactSecrets(String(data.title || file.name)).slice(0, 80),
+            summary: redactSecrets(String(data.summary || "")).slice(0, 600),
+            messages: safeMessages
+          });
+          state.activeId = id;
+          renderSidebar();
+          renderChat();
+          saveLocal();
+        }
+      } catch (_) {}
+      e.target.value = "";
     });
 
     el("attach-btn").addEventListener("click", () => fileInput.click());
@@ -1416,7 +1631,6 @@
     updateSessionUsageBox();
     updateCounter();
 
-    // Guard minimo de los selectores: solo Gemini activo; "Proximamente" nunca seleccionable.
     (() => {
       const geminiQuick = quickModelSelect.querySelector('option[value^="gemini::"]');
       const forzarGemini = () => {
@@ -1437,10 +1651,10 @@
       forzarGemini();
     })();
   </script>
+
   <script>
     (() => {
       "use strict";
-      // Panel de relevo aislado: usa SOLO claves propias, sin tocar SSE, BYOK ni chats.
       const TB_KEY_DIARIO = "tokengate_byok_diario_v1";
       const TB_KEY_QA = "tokengate_byok_qa_v1";
       const TB_KEY_INYECTAR = "tokengate_byok_diario_inyectar_v1";
@@ -1453,6 +1667,12 @@
 
       const tbEl = (id) => document.getElementById(id);
       if (!tbEl("tb-panel")) return;
+
+      const sec = window.TG_SEC || {
+        redactSecrets: (s) => String(s ?? ""),
+        sanitizeExportValue: (v) => v,
+        validateBaseUrl: () => ({ ok: true, value: "" })
+      };
 
       const TB_REGLAS = [
         { nombre: "Modulo de Python no encontrado", patron: /ModuleNotFoundError|No module named/i,
@@ -1533,7 +1753,6 @@
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
       }
 
-      // --- 1) Diario de 3 lineas ---
       function renderPines() {
         const wrap = tbEl("tb-diario-pins");
         const arr = tbLeer(TB_KEY_DIARIO, []);
@@ -1578,7 +1797,6 @@
         renderPines();
       }
 
-      // Inyeccion opcional al systemPrompt antes de enviar (captura, sin tocar handleSend ni SSE/BYOK).
       function tbPalabras(texto) {
         return new Set(String(texto || "").toLowerCase().match(/[a-z0-9_-]{3,}/g) || []);
       }
@@ -1642,9 +1860,9 @@
       }, true);
 
       tbEl("tb-diario-btn").addEventListener("click", () => {
-        const problema = tbEl("tb-problema").value.trim();
-        const cambio = tbEl("tb-cambio").value.trim();
-        const prueba = tbEl("tb-prueba").value.trim();
+        const problema = sec.redactSecrets(tbEl("tb-problema").value.trim());
+        const cambio = sec.redactSecrets(tbEl("tb-cambio").value.trim());
+        const prueba = sec.redactSecrets(tbEl("tb-prueba").value.trim());
         const box = tbEl("tb-diario-out");
         if (!problema || !cambio || !prueba) {
           box.textContent = "Rellena las 3 lineas (problema, cambio y como probarlo) antes de guardar.";
@@ -1669,17 +1887,17 @@
         const lista = Array.isArray(entradas) ? entradas : [];
         const md = "# Diario de decisiones\n\nResumen en 3 lineas por decision.\n\n" +
           lista.slice().reverse().map((e) =>
-            `## ${e.fecha || "?"}\n- **Problema:** ${e.problema || "?"}\n- **Cambio:** ${e.cambio || "?"}\n- **Como probarlo:** ${e.prueba || "?"}`
+            `## ${e.fecha || "?"}\n- **Problema:** ${sec.redactSecrets(e.problema || "?")}\n- **Cambio:** ${sec.redactSecrets(e.cambio || "?")}\n- **Como probarlo:** ${sec.redactSecrets(e.prueba || "?")}`
           ).join("\n\n") + "\n";
         const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
+        a.href = url;
         a.download = "diario-decisiones.md";
         a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
 
-      // --- 2) Traductor con compresion en cliente ---
       function tbComprimir(raw) {
         const lineas = raw.split(/\r?\n/);
         const vistas = new Set();
@@ -1738,16 +1956,16 @@
           out.textContent = "Pega el texto del error y pulsa Traducir.";
           return;
         }
-        const clave = tbLineaClave(raw);
+        const clave = sec.redactSecrets(tbLineaClave(raw));
         const coincidencias = TB_REGLAS.filter((r) => r.patron.test(raw)).slice(0, 3);
         const lineasNoVacias = raw.split(/\r?\n/).filter((l) => l.trim()).length;
         const comprime = lineasNoVacias > TB_UMBRAL;
         const res = tbComprimir(raw);
-        const fragmento = comprime ? res.texto.slice(0, 1200) : raw.slice(0, 1200);
+        const fragmento = sec.redactSecrets(comprime ? res.texto.slice(0, 1200) : raw.slice(0, 1200));
 
         if (comprime) {
           diffBox.style.display = "block";
-          diffBox.textContent = `Diff de compresion (${res.original} -> ${res.final} lineas, ~${res.ahorro} tokens ahorrados):\n` + res.diff.slice(0, 40).join("\n");
+          diffBox.textContent = `Diff de compresion (${res.original} -> ${res.final} lineas, ~${res.ahorro} tokens ahorrados):\n` + sec.redactSecrets(res.diff.slice(0, 40).join("\n"));
         } else {
           diffBox.style.display = "none";
           diffBox.textContent = "";
@@ -1781,7 +1999,23 @@
         out.textContent = lineas.join("\n");
       });
 
-      // --- 3) QA verde/rojo de checks del Studio (sin red ni llamadas a la API) ---
+      function tgSecurityAuditCheck() {
+        const sample = {
+          title: "test",
+          messages: [{ role: "user", content: "Bearer secret_token AIzaSyFakeKey12345678901234567890" }]
+        };
+        const exported = JSON.stringify(sec.sanitizeExportValue(sample));
+        const leakFound = exported.includes("AIzaSyFakeKey") || /Bearer\s+secret_token/i.test(exported);
+        const baseCheck = sec.validateBaseUrl(tbEl("base-url-input")?.value || "", { allowHttpLocal: true });
+        const ok = !leakFound && baseCheck.ok;
+        return {
+          ok,
+          detalle: ok
+            ? `Exports redactados y Base URL válida (${baseCheck.value}).`
+            : `Revisar: leak=${leakFound}, baseUrl=${baseCheck.error || "ok"}.`
+        };
+      }
+
       tbEl("tb-qa-btn").addEventListener("click", () => {
         const out = tbEl("tb-qa-out");
         try { if (typeof isBusy !== "undefined" && isBusy) { out.textContent = "Hay un streaming en curso; espera a que termine."; return; } } catch (_) {}
@@ -1814,6 +2048,7 @@
               const ok = lista.every((e) => e && e.problema && e.cambio && e.prueba);
               return { ok, detalle: ok ? `${lista.length} entradas validas.` : "Hay entradas incompletas." };
             } },
+          { nombre: "Seguridad BYOK (exports y Base URL)", opcional: false, fn: tgSecurityAuditCheck },
           { nombre: "Streaming SSE disponible si esta activado", opcional: true, fn: () => {
               if (!tbEl("stream-toggle")?.checked) return { ok: true, salta: true, detalle: "Streaming desactivado (no bloquea)." };
               const ok = typeof ReadableStream !== "undefined";
@@ -1848,53 +2083,11 @@
       renderDiario();
     })();
   </script>
-  <style>
-    #tg-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-    .tg-card { position: relative; width: min(520px, 100%); max-height: 90vh; overflow: auto; padding: 20px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; line-height: 1.5; }
-    #tg-close { position: absolute; top: 10px; right: 10px; }
-    .tg-tabs { display: flex; gap: 8px; margin-right: 44px; flex-wrap: wrap; }
-    .tg-tabs [aria-selected="true"] { border-color: var(--violet); background: var(--panel-2); }
-    .tg-card a { color: var(--cyan); }
-    #tg-lang-details {
-      margin: 10px 0 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
-      background: rgba(255, 255, 255, 0.02);
-    }
-    #tg-lang-summary { cursor: pointer; font-weight: 600; font-size: 0.85rem; }
-    .tg-lang-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .tg-lang-btn[aria-pressed="true"] { border-color: var(--violet); background: var(--panel-2); }
-    [dir="rtl"] .tg-card { text-align: right; }
-    [dir="rtl"] #tg-close { right: auto; left: 10px; }
-    [dir="rtl"] .tg-tabs { margin-right: 0; margin-left: 44px; }
-  </style>
-  <div id="tg-modal" hidden>
-    <div class="tg-card" role="dialog" aria-modal="true" aria-label="Ayuda">
-      <button id="tg-close" type="button" aria-label="Cerrar">×</button>
-      <div class="tg-tabs" role="tablist">
-        <button type="button" role="tab" data-tg-tab="key">API key</button>
-        <button type="button" role="tab" data-tg-tab="panel">Guía del panel</button>
-      </div>
-      <div role="tabpanel" data-tg-pane="key">
-        <p><strong>¿Por qué hace falta?</strong> tokengate no tiene backend: tu navegador conecta directamente con Gemini. La clave se queda en tu equipo (en memoria, o guardada en este navegador si marcas «Recordar») y solo se envía a la API.</p>
-        <ol>
-          <li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> e inicia sesión.</li>
-          <li>Pulsa «Create API key».</li>
-          <li>Copia la clave y pégala en el campo de arriba del Studio.</li>
-        </ol>
-      </div>
-      <div role="tabpanel" data-tg-pane="panel">
-        <p><strong>Diario:</strong> guarda cada decisión en 3 líneas (problema, cambio y cómo probarlo).</p>
-        <p><strong>Traductor/compresión:</strong> pega un error o log; si es largo, se comprime.</p>
-        <p><strong>QA:</strong> comprueba en el navegador que el Studio funciona (verde/rojo).</p>
-      </div>
-    </div>
-  </div>
+
   <script>
     (function () {
       const modal = document.getElementById("tg-modal");
-      const close = document.getElementById("tg-close");
+      const closeBtn = document.getElementById("tg-close");
       let previo = null;
       function pestana(id) {
         modal.querySelectorAll("[data-tg-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tgTab === id)));
@@ -1908,154 +2101,61 @@
         previo = b;
         pestana(b.dataset.tgOpen);
         modal.hidden = false;
-        close.focus();
+        closeBtn.focus();
       }));
       modal.querySelectorAll("[data-tg-tab]").forEach((t) => t.addEventListener("click", () => pestana(t.dataset.tgTab)));
-      close.addEventListener("click", cerrar);
+      closeBtn.addEventListener("click", cerrar);
       modal.addEventListener("click", (e) => { if (e.target === modal) cerrar(); });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) cerrar(); });
     })();
   </script>
+
   <script>
     (function () {
       const STORAGE_KEY = "tokengate_lang_v1";
       const SUPPORTED = ["es", "en", "fr", "de", "ja", "zh", "ar"];
-      const OPTIONS = [
-        ["es", "Español"],
-        ["en", "English"],
-        ["fr", "Français"],
-        ["de", "Deutsch"],
-        ["ja", "日本語"],
-        ["zh", "中文"],
-        ["ar", "العربية"]
-      ];
-
       const I18N = {
         es: {
-          langLabel: "Idioma",
-          apiBtn: "¿API key?",
-          panelBtn: "Guía del panel",
-          summary: "Notas, compresor y pruebas",
-          tabKey: "API key",
-          tabPanel: "Guía del panel",
-          closeLabel: "Cerrar",
-          keyHtml:
-            "<p><strong>¿Por qué hace falta?</strong> tokengate no tiene backend: tu navegador conecta directamente con Gemini. La clave se queda en tu equipo (en memoria, o guardada en este navegador si marcas «Recordar») y solo se envía a la API.</p>" +
-            '<ol><li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> e inicia sesión.</li>' +
-            "<li>Pulsa «Create API key».</li>" +
-            "<li>Copia la clave y pégala en el campo de arriba del Studio.</li></ol>",
-          panelHtml:
-            "<p><strong>Diario:</strong> guarda cada decisión en 3 líneas (problema, cambio y cómo probarlo).</p>" +
-            "<p><strong>Traductor/compresión:</strong> pega un error o log; si es largo, se comprime.</p>" +
-            "<p><strong>QA:</strong> comprueba en el navegador que el Studio funciona (verde/rojo).</p>"
+          apiBtn: "¿API key?", settingsBtn: "Ajustes BYOK", panelBtn: "Notas y QA",
+          tabSettings: "Ajustes BYOK", tabPanel: "Notas y QA", tabKey: "API key", closeLabel: "Cerrar",
+          welcomeTitles: ["Buenas, ¿qué nos depara hoy?", "Hola, ¿algo que decir?", "Cuéntame."],
+          welcomeSub: "Modo BYOK directo desde el navegador, sin backend."
         },
         en: {
-          langLabel: "Language",
-          apiBtn: "API key?",
-          panelBtn: "Panel guide",
-          summary: "Notes, compressor & checks",
-          tabKey: "API key",
-          tabPanel: "Panel guide",
-          closeLabel: "Close",
-          keyHtml:
-            "<p><strong>Why is it needed?</strong> tokengate has no backend: your browser connects directly to Gemini. Your key stays on your device (in memory, or saved in this browser if you check “Remember”) and is only sent to the API.</p>" +
-            '<ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> and sign in.</li>' +
-            "<li>Click “Create API key”.</li>" +
-            "<li>Copy the key and paste it into the Studio field above.</li></ol>",
-          panelHtml:
-            "<p><strong>Journal:</strong> log each decision in 3 lines (issue, change, how to test).</p>" +
-            "<p><strong>Translator/compressor:</strong> paste an error or log; long ones get compressed.</p>" +
-            "<p><strong>QA:</strong> verify in the browser that Studio works (green/red).</p>"
+          apiBtn: "API key?", settingsBtn: "BYOK Settings", panelBtn: "Notes & QA",
+          tabSettings: "BYOK Settings", tabPanel: "Notes & QA", tabKey: "API key", closeLabel: "Close",
+          welcomeTitles: ["Hey, what’s ahead today?", "Hi, anything to say?", "Tell me."],
+          welcomeSub: "Direct browser BYOK mode, no backend."
         },
         fr: {
-          langLabel: "Langue",
-          apiBtn: "Clé API ?",
-          panelBtn: "Guide du panneau",
-          summary: "Notes, compresseur et tests",
-          tabKey: "Clé API",
-          tabPanel: "Guide du panneau",
-          closeLabel: "Fermer",
-          keyHtml:
-            "<p><strong>Pourquoi est-ce nécessaire ?</strong> tokengate n’a pas de backend : votre navigateur se connecte directement à Gemini. La clé reste sur votre appareil (en mémoire ou enregistrée si vous cochez « Mémoriser ») et n’est envoyée qu’à l’API.</p>" +
-            '<ol><li>Ouvrez <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> et connectez-vous.</li>' +
-            "<li>Cliquez sur « Create API key ».</li>" +
-            "<li>Copiez la clé et collez-la dans le champ du Studio ci-dessus.</li></ol>",
-          panelHtml:
-            "<p><strong>Journal :</strong> notez chaque décision en 3 lignes (problème, changement, test).</p>" +
-            "<p><strong>Traducteur/compression :</strong> collez une erreur ou un log ; s’il est long, il est compressé.</p>" +
-            "<p><strong>QA :</strong> vérifiez dans le navigateur que le Studio fonctionne (vert/rouge).</p>"
+          apiBtn: "Clé API ?", settingsBtn: "Réglages BYOK", panelBtn: "Notes et QA",
+          tabSettings: "Réglages BYOK", tabPanel: "Notes et QA", tabKey: "Clé API", closeLabel: "Fermer",
+          welcomeTitles: ["Salut, que nous réserve aujourd’hui ?", "Bonjour, quelque chose à dire ?", "Dis-moi."],
+          welcomeSub: "Mode BYOK direct dans le navigateur, sans backend."
         },
         de: {
-          langLabel: "Sprache",
-          apiBtn: "API-Key?",
-          panelBtn: "Panel-Leitfaden",
-          summary: "Notizen, Kompressor & Tests",
-          tabKey: "API-Key",
-          tabPanel: "Panel-Leitfaden",
-          closeLabel: "Schließen",
-          keyHtml:
-            "<p><strong>Warum nötig?</strong> tokengate hat kein Backend: Dein Browser verbindet sich direkt mit Gemini. Der Schlüssel bleibt auf deinem Gerät (im Speicher oder im Browser bei „Merken“) und geht nur an die API.</p>" +
-            '<ol><li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> und melde dich an.</li>' +
-            "<li>Klicke auf „Create API key“.</li>" +
-            "<li>Kopiere den Schlüssel und füge ihn oben im Studio ein.</li></ol>",
-          panelHtml:
-            "<p><strong>Tagebuch:</strong> halte jede Entscheidung in 3 Zeilen fest (Problem, Änderung, Test).</p>" +
-            "<p><strong>Übersetzer/Kompression:</strong> Fehler oder Log einfügen; lange Logs werden komprimiert.</p>" +
-            "<p><strong>QA:</strong> prüfe im Browser, ob das Studio läuft (grün/rot).</p>"
+          apiBtn: "API-Key?", settingsBtn: "BYOK-Einstellungen", panelBtn: "Notizen & QA",
+          tabSettings: "BYOK-Einstellungen", tabPanel: "Notizen & QA", tabKey: "API-Key", closeLabel: "Schließen",
+          welcomeTitles: ["Hi, was steht heute an?", "Hallo, was gibt’s?", "Erzähl."],
+          welcomeSub: "Direkter BYOK-Modus im Browser, ohne Backend."
         },
         ja: {
-          langLabel: "言語",
-          apiBtn: "APIキーとは？",
-          panelBtn: "パネルガイド",
-          summary: "メモ・圧縮・テスト",
-          tabKey: "APIキー",
-          tabPanel: "パネルガイド",
-          closeLabel: "閉じる",
-          keyHtml:
-            "<p><strong>なぜ必要？</strong> tokengateにはバックエンドがなく、ブラウザからGeminiへ直接接続します。キーは端末内（メモリ、または「記憶する」選択時はブラウザ内）に保持され、APIにのみ送信されます。</p>" +
-            '<ol><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> にアクセスしてログインします。</li>' +
-            "<li>「Create API key」を押します。</li>" +
-            "<li>キーをコピーして上部のStudio欄に貼り付けます。</li></ol>",
-          panelHtml:
-            "<p><strong>日誌：</strong>判断を3行（課題・変更・確認方法）で記録します。</p>" +
-            "<p><strong>翻訳/圧縮：</strong>エラーやログを貼り付けると、長い場合は圧縮されます。</p>" +
-            "<p><strong>QA：</strong>ブラウザでStudioの動作（緑/赤）を確認します。</p>"
+          apiBtn: "APIキーとは？", settingsBtn: "BYOK設定", panelBtn: "メモとQA",
+          tabSettings: "BYOK設定", tabPanel: "メモとQA", tabKey: "APIキー", closeLabel: "閉じる",
+          welcomeTitles: ["今日はどんな日になりそう？", "やあ、何かある？", "聞かせて。"],
+          welcomeSub: "バックエンド不要のブラウザ直接BYOKモード。"
         },
         zh: {
-          langLabel: "语言",
-          apiBtn: "API 密钥？",
-          panelBtn: "面板指南",
-          summary: "笔记、压缩与测试",
-          tabKey: "API 密钥",
-          tabPanel: "面板指南",
-          closeLabel: "关闭",
-          keyHtml:
-            "<p><strong>为什么需要？</strong> tokengate 没有后端，浏览器会直接连接 Gemini。密钥保留在你的设备上（内存中，或勾选“记住”后保存在浏览器中），仅发送至 API。</p>" +
-            '<ol><li>打开 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 并登录。</li>' +
-            "<li>点击 “Create API key”。</li>" +
-            "<li>复制密钥并粘贴到上方 Studio 的输入框中。</li></ol>",
-          panelHtml:
-            "<p><strong>日志：</strong>用 3 行记录每次决策（问题、改动、验证方式）。</p>" +
-            "<p><strong>翻译/压缩：</strong>粘贴错误或日志；过长时会自动压缩。</p>" +
-            "<p><strong>QA：</strong>在浏览器中确认 Studio 状态正常（绿/红）。</p>"
+          apiBtn: "API 密钥？", settingsBtn: "BYOK 设置", panelBtn: "笔记与 QA",
+          tabSettings: "BYOK 设置", tabPanel: "笔记与 QA", tabKey: "API 密钥", closeLabel: "关闭",
+          welcomeTitles: ["你好，今天有什么计划？", "嗨，有什么想说的？", "跟我说说。"],
+          welcomeSub: "无后端浏览器直连 BYOK 模式。"
         },
         ar: {
-          langLabel: "اللغة",
-          apiBtn: "مفتاح API؟",
-          panelBtn: "دليل اللوحة",
-          summary: "الملاحظات والضغط والاختبارات",
-          tabKey: "مفتاح API",
-          tabPanel: "دليل اللوحة",
-          closeLabel: "إغلاق",
-          keyHtml:
-            "<p><strong>لماذا هو مطلوب؟</strong> لا يحتوي tokengate على خادم خلفي: يتصل متصفحك مباشرةً بـ Gemini. يبقى المفتاح على جهازك (في الذاكرة، أو محفوظًا في المتصفح إذا حددت «تذكر») ويُرسل إلى API فقط.</p>" +
-            '<ol><li>افتح <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> وسجّل الدخول.</li>' +
-            "<li>اضغط على «Create API key».</li>" +
-            "<li>انسخ المفتاح والصقه في حقل Studio أعلاه.</li></ol>",
-          panelHtml:
-            "<p><strong>اليوميات:</strong> سجّل كل قرار في 3 أسطر (المشكلة، التغيير، وطريقة الاختبار).</p>" +
-            "<p><strong>المترجم/الضغط:</strong> الصق خطأً أو سجلًا؛ إذا كان طويلًا فسيتم ضغطه.</p>" +
-            "<p><strong>QA:</strong> تحقّق في المتصفح من أن Studio يعمل (أخضر/أحمر).</p>"
+          apiBtn: "مفتاح API؟", settingsBtn: "إعدادات BYOK", panelBtn: "الملاحظات وQA",
+          tabSettings: "إعدادات BYOK", tabPanel: "الملاحظات وQA", tabKey: "مفتاح API", closeLabel: "إغلاق",
+          welcomeTitles: ["أهلًا، ماذا يخبئ لنا اليوم؟", "مرحبًا، هل لديك ما تقوله؟", "حدّثني."],
+          welcomeSub: "وضع BYOK مباشر من المتصفح بدون خادم خلفي."
         }
       };
 
@@ -2080,61 +2180,42 @@
         document.documentElement.lang = code;
         document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
 
-        const langSummary = document.getElementById("tg-lang-summary");
+        const sel = document.getElementById("tg-lang-select");
+        if (sel) sel.value = code;
+
         const apiOpen = document.querySelector('[data-tg-open="key"]');
+        const setOpen = document.querySelector('[data-tg-open="settings"]');
         const panelOpen = document.querySelector('[data-tg-open="panel"]');
-        const summary = document.querySelector("#tb-panel > summary");
         const tabKey = document.querySelector('[data-tg-tab="key"]');
+        const tabSet = document.querySelector('[data-tg-tab="settings"]');
         const tabPanel = document.querySelector('[data-tg-tab="panel"]');
-        const paneKey = document.querySelector('[data-tg-pane="key"]');
-        const panePanel = document.querySelector('[data-tg-pane="panel"]');
         const closeBtn = document.getElementById("tg-close");
 
-        if (langSummary) langSummary.textContent = `${t.langLabel} (${code.toUpperCase()})`;
         if (apiOpen) apiOpen.textContent = t.apiBtn;
+        if (setOpen) setOpen.textContent = t.settingsBtn;
         if (panelOpen) panelOpen.textContent = t.panelBtn;
-        if (summary) summary.textContent = t.summary;
         if (tabKey) tabKey.textContent = t.tabKey;
+        if (tabSet) tabSet.textContent = t.tabSettings;
         if (tabPanel) tabPanel.textContent = t.tabPanel;
-        if (paneKey) paneKey.innerHTML = t.keyHtml;
-        if (panePanel) panePanel.innerHTML = t.panelHtml;
         if (closeBtn) closeBtn.setAttribute("aria-label", t.closeLabel);
 
-        document.querySelectorAll(".tg-lang-btn").forEach((btn) => {
-          btn.setAttribute("aria-pressed", String(btn.dataset.lang === code));
-        });
+        if (Array.isArray(WELCOME_PHRASES)) {
+          t.welcomeTitles.forEach((title, i) => {
+            if (WELCOME_PHRASES[i]) {
+              WELCOME_PHRASES[i].title = title;
+              WELCOME_PHRASES[i].sub = t.welcomeSub;
+            }
+          });
+        }
+        if (typeof renderChat === "function") renderChat();
       }
 
-      const modal = document.getElementById("tg-modal");
-      const card = modal && modal.querySelector(".tg-card");
-      const tabs = modal && modal.querySelector(".tg-tabs");
-
-      if (card && tabs && !document.getElementById("tg-lang-details")) {
-        const details = document.createElement("details");
-        details.id = "tg-lang-details";
-
-        const sum = document.createElement("summary");
-        sum.id = "tg-lang-summary";
-
-        const list = document.createElement("div");
-        list.className = "tg-lang-list";
-
-        OPTIONS.forEach(([val, label]) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "tg-lang-btn";
-          btn.dataset.lang = val;
-          btn.textContent = label;
-          btn.addEventListener("click", () => {
-            try { localStorage.setItem(STORAGE_KEY, val); } catch (_) {}
-            applyLang(val);
-            details.open = false;
-          });
-          list.appendChild(btn);
+      const sel = document.getElementById("tg-lang-select");
+      if (sel) {
+        sel.addEventListener("change", () => {
+          try { localStorage.setItem(STORAGE_KEY, sel.value); } catch (_) {}
+          applyLang(sel.value);
         });
-
-        details.append(sum, list);
-        card.insertBefore(details, tabs);
       }
 
       applyLang(detectLang());
